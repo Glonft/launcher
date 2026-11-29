@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.10.1 – 29.11.2026
+- Prostsza sekcja „Ostatnie nowości” (bez linku „Wszystkie” – wydarzenia są pod ikoną na pasku bocznym)
+- Ikona skina bez wyskakującego dymka
+- Tryb wyświetlania gry bez pól szerokości i wysokości okna
+
 ## 0.10.0 – 28.11.2026
 - Nowa sekcja „Ostatnie nowości” na ekranie Start
 - Nowa strona Wydarzenia z okienkiem szczegółów

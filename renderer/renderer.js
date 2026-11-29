@@ -772,8 +772,7 @@ async function openSettings() {
   $('ram-max').value = s.maxRamGB;
   $('ram-hint').textContent = `Twój komputer ma ${system.totalRamGB} GB RAM.`;
   updateRamLabels();
-  $('win-w').value = s.width;
-  $('win-h').value = s.height;
+  winSize = { width: s.width, height: s.height };
   setDisplayMode(!!s.fullscreen);
   $('ui-anim').checked = s.uiAnim !== false;
   $('after-launch').value = s.afterLaunch;
@@ -789,11 +788,12 @@ async function openSettings() {
 }
 
 let settingsSnapshot = null;
+let winSize = { width: 1280, height: 720 };
 function collectSettings() {
   return {
     maxRamGB: Number($('ram-max').value),
-    width: Number($('win-w').value),
-    height: Number($('win-h').value),
+    width: winSize.width,
+    height: winSize.height,
     fullscreen: $('fullscreen').checked,
     afterLaunch: $('after-launch').value,
     uiScale: $('ui-scale').value === 'auto' ? 'auto' : Number($('ui-scale').value),
@@ -806,7 +806,6 @@ function collectSettings() {
 function setDisplayMode(full) {
   $('fullscreen').checked = full;
   for (const b of $('display-mode').children) b.classList.toggle('active', (b.dataset.mode === 'fullscreen') === full);
-  $('win-size').classList.toggle('hidden', full);
 }
 for (const b of $('display-mode').children) b.onclick = () => setDisplayMode(b.dataset.mode === 'fullscreen');
 
@@ -1337,7 +1336,6 @@ function go(p) {
 }
 for (const b of document.querySelectorAll('.rail [data-page]')) b.addEventListener('click', () => go(b.dataset.page));
 markRail();
-$('scene-news-all').onclick = (e) => { e.preventDefault(); go('news'); };
 
 // ---------- Changelog: Launcher / Server ----------
 let launcherChangelog = null;

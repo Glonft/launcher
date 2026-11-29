@@ -21,7 +21,7 @@
   </div>
   <div class="app">
     <nav class="rail" aria-label="Menu">
-      <button id="btn-skin" class="rail-avatar" data-page="skin" data-tip="Skin i peleryna" aria-label="Skin i peleryna"><span id="rail-head" class="rail-head"></span><span id="rail-status" class="rail-status"></span></button>
+      <button id="btn-skin" class="rail-avatar" data-page="skin" aria-label="Skin i peleryna"><span id="rail-head" class="rail-head"></span><span id="rail-status" class="rail-status"></span></button>
       <span class="rail-sep"></span>
       <button id="nav-home" class="rail-btn" data-page="home" data-tip="Graj" aria-label="Graj"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1.6 1.6 0 0 0 2.45 1.36l10.1-6.4a1.6 1.6 0 0 0 0-2.72l-10.1-6.4A1.6 1.6 0 0 0 8 5.6z" transform="translate(-1.2 0)"/></svg></button>
       <button id="btn-players" class="rail-btn" data-page="players" data-tip="Gracze" aria-label="Gracze"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.6" r="3.3"/><circle cx="5.4" cy="9.4" r="2.5"/><circle cx="18.6" cy="9.4" r="2.5"/><path d="M6.4 19.2a5.6 5.6 0 0 1 11.2 0 .8.8 0 0 1-.8.8H7.2a.8.8 0 0 1-.8-.8z"/><path d="M5.2 13.3c.6 0 1.2.1 1.8.4a7.1 7.1 0 0 0-2 5.3H1.8a.8.8 0 0 1-.8-.8v-.4a4.6 4.6 0 0 1 4.2-4.5z"/><path d="M18.8 13.3a4.6 4.6 0 0 1 4.2 4.5v.4a.8.8 0 0 1-.8.8H19a7.1 7.1 0 0 0-2-5.3c.6-.3 1.2-.4 1.8-.4z"/></svg><span id="players-badge" class="rail-badge"></span></button>
@@ -61,7 +61,7 @@
         <div class="scene-space"></div>
         <!-- Ostatnie nowości: maks. 3 najnowsze wpisy z panelu; bez wpisów cała sekcja znika -->
         <section id="home-news" class="home-news hidden">
-          <div class="hn-head"><h3>Ostatnie nowości</h3><a href="#" id="scene-news-all">Wszystkie</a></div>
+          <div class="hn-head"><h3>Ostatnie nowości</h3></div>
           <div id="home-news-row" class="hn-row"></div>
         </section>
       </main>
@@ -224,10 +224,6 @@
             <button type="button" data-mode="fullscreen">Pełny ekran</button>
           </div>
           <input type="checkbox" id="fullscreen" class="hidden">
-          <div id="win-size" class="row win-size">
-            <label class="field small-field"><span>Szerokość</span><input type="number" id="win-w" min="640"></label>
-            <label class="field small-field"><span>Wysokość</span><input type="number" id="win-h" min="480"></label>
-          </div>
 
           <h3>Rozmiar interfejsu</h3>
           <select id="ui-scale">

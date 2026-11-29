@@ -515,7 +515,6 @@ input, textarea, #log, .cmd-box code { user-select: text; }
 .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 13px; background: var(--inner); border: 1px solid var(--line); margin-bottom: 8px; }
 .seg button { min-width: 120px; padding: 9px 16px; border-radius: 10px; background: transparent; color: var(--muted-2); font-weight: 700; }
 .seg button.active { background: var(--accent-strong); color: var(--on-accent); }
-.win-size { margin-bottom: 4px; }
 .acc-row .acc-active { flex: none !important; font-size: 12px; color: var(--ok); }
 
 /* ---------- okno logowania ---------- */
