@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.11.0 – 30.11.2026
+- Motywy launchera w Ustawieniach: 7 gotowych motywów z własnymi tłami (Noc nad Meliną, Nether, End, Las, Głębiny, Mroźne szczyty, Pustynia) albo motyw serwera
+- Własne motywy: swoje kolory, obrazek tła albo tło z gotowych, przyciemnienie i rozmycie – z podglądem na żywo (do 10 motywów)
+- Nowe powiadomienie o aktualizacji launchera: okrągły przycisk obok PL w górnym pasku z postępem pobierania
+
 ## 0.10.1 – 29.11.2026
 - Prostsza sekcja „Ostatnie nowości” (bez linku „Wszystkie” – wydarzenia są pod ikoną na pasku bocznym)
 - Ikona skina bez wyskakującego dymka

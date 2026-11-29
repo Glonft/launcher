@@ -2,8 +2,13 @@ const $ = (id) => document.getElementById(id);
 const L = window.launcher;
 const cleanErr = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const el = (tag, props = {}, ...children) => {
-  const n = Object.assign(document.createElement(tag), props);
-  for (const c of children) n.append(c);
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'style' && typeof v === 'string') n.style.cssText = v;
+    else if (k.includes('-')) n.setAttribute(k, v); // aria-*, data-*
+    else n[k] = v;
+  }
+  for (const c of children.flat()) if (c != null) n.append(c);
   return n;
 };
 const headUrl = (name, size = 36) => `https://mc-heads.net/avatar/${encodeURIComponent(name)}/${size}`;
@@ -75,28 +80,289 @@ function applyAppearance(a) {
   document.title = name;
   $('brand-name').textContent = name;
   if (a && a.icon) L.image(a.icon).then((u) => { if (u) $('brand-icon').src = u; }).catch(() => {}); else $('brand-icon').src = 'app-icon.png';
-  const T = window.MelinaTheme;
-  // kolory
-  if (a && a.colors && T) T.apply(a.colors);
-  else if (T) for (const k of Object.keys(T.vars({}))) document.documentElement.style.removeProperty(k);
   try { localStorage.setItem('melina.appearance', JSON.stringify({ colors: (a && a.colors) || null })); } catch { /* bez znaczenia */ }
   const l = (a && a.layout) || {};
   applyRail(l);
   applyTiles(a && a.tiles);
-  // tło
-  const bg = a && a.background;
-  if (!bg) { currentBg = null; document.body.classList.remove('has-bg'); $('bg-layer').style.backgroundImage = ''; return; }
-  $('bg-layer').style.filter = bg.blur ? `blur(${bg.blur}px)` : '';
-  $('bg-dim').style.opacity = String((bg.dim || 0) / 100);
-  if (currentBg === bg.sha1) return;
-  currentBg = bg.sha1;
-  L.backgroundImage(bg).then((url) => {
-    if (currentBg !== bg.sha1) return;
-    if (!url) { document.body.classList.remove('has-bg'); return; }
-    $('bg-layer').style.backgroundImage = `url("${url}")`;
-    document.body.classList.add('has-bg');
-  }).catch(() => {});
+  lastAppearance = a || null;
+  applyLook();
 }
+
+// ---------- motywy launchera ----------
+// Motyw gracza ('server' = wygląd z panelu, id gotowego motywu albo 'custom:<id>') ma pierwszeństwo przed wyglądem z panelu.
+let lastAppearance = null;
+let themeSel = 'server';
+let customThemes = [];
+let previewTheme = null; // podgląd na żywo z edytora własnego motywu
+let lookToken = 0;
+let serverBgUrl = null;
+const PRESETS = () => window.MelinaThemes || [];
+const presetById = (id) => PRESETS().find((t) => t.id === id) || null;
+
+/** Motyw do nałożenia: { colors, image, dim, blur } albo null (= wygląd z panelu). */
+function effectiveTheme() {
+  if (previewTheme) return previewTheme;
+  if (themeSel.startsWith('custom:')) return customThemes.find((t) => `custom:${t.id}` === themeSel) || null;
+  const p = presetById(themeSel);
+  return p ? { colors: p.colors, image: `preset:${p.id}`, dim: p.dim, blur: p.blur } : null;
+}
+
+/** Adres obrazka motywu: gotowe tło z launchera albo obrazek gracza z dysku (null, gdy pliku już nie ma). */
+async function themeImageUrl(image) {
+  if (!image) return null;
+  if (image.startsWith('preset:')) { const p = presetById(image.slice(7)); return p ? p.bg : null; }
+  return L.themeImage(image).catch(() => null);
+}
+
+function themeMsg(text) {
+  const m = $('theme-msg');
+  if (!m) return;
+  m.textContent = text || '';
+  m.classList.toggle('hidden', !text);
+}
+
+/** Nakłada kolory i tło (motyw gracza albo wygląd z panelu). Z płynnym przejściem, gdy animacje są włączone. */
+async function applyLook({ animate = false } = {}) {
+  const my = ++lookToken;
+  const T = window.MelinaTheme;
+  const t = effectiveTheme();
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (animate && animOn && !reduce) {
+    document.documentElement.classList.add('theme-anim');
+    clearTimeout(applyLook.t);
+    applyLook.t = setTimeout(() => document.documentElement.classList.remove('theme-anim'), 380);
+  }
+  const colors = t ? t.colors : (lastAppearance && lastAppearance.colors);
+  if (colors && T) T.apply(colors);
+  else if (T) for (const k of Object.keys(T.vars({}))) document.documentElement.style.removeProperty(k);
+  try { localStorage.setItem('melina.look', JSON.stringify({ colors: colors || null })); } catch { /* bez znaczenia */ }
+  let url = null;
+  let dim = 0;
+  let blur = 0;
+  if (t) {
+    dim = t.dim || 0; blur = t.blur || 0;
+    url = await themeImageUrl(t.image);
+    if (my !== lookToken) return;
+    if (t.image && !url) themeMsg('Nie znaleziono pliku tła tego motywu – launcher używa samego koloru tła. Wybierz obrazek jeszcze raz w edycji motywu.');
+    else themeMsg('');
+  } else {
+    themeMsg('');
+    const bg = lastAppearance && lastAppearance.background;
+    if (bg) {
+      dim = bg.dim || 0; blur = bg.blur || 0;
+      if (currentBg !== bg.sha1 || !serverBgUrl) {
+        currentBg = bg.sha1;
+        serverBgUrl = await L.backgroundImage(bg).catch(() => null);
+        if (my !== lookToken) return;
+      }
+      url = serverBgUrl;
+    } else { currentBg = null; serverBgUrl = null; }
+  }
+  const layer = $('bg-layer');
+  const paint = () => {
+    layer.style.filter = blur ? `blur(${blur}px)` : '';
+    $('bg-dim').style.opacity = String(dim / 100);
+    layer.style.backgroundImage = url ? `url("${url}")` : '';
+    document.body.classList.toggle('has-bg', !!url);
+  };
+  const same = layer.style.backgroundImage === (url ? `url("${url}")` : '');
+  if (animate && animOn && !reduce && !same && document.body.classList.contains('has-bg')) {
+    layer.classList.add('fade');
+    setTimeout(() => { if (my === lookToken) paint(); layer.classList.remove('fade'); }, 150);
+  } else paint();
+}
+
+async function saveTheme(patch) {
+  try {
+    const s = await L.saveSettings(patch);
+    if (s && s.settings) { themeSel = s.settings.theme; customThemes = s.settings.customThemes || []; }
+  } catch (e) { themeMsg(cleanErr(e)); }
+}
+
+function themeThumb(t, cls = 'theme-thumb') {
+  const img = el('span', { className: cls });
+  if (t.kind === 'server') {
+    const c = (lastAppearance && lastAppearance.colors) || {};
+    if (serverBgUrl) img.style.backgroundImage = `url("${serverBgUrl}")`;
+    else img.style.background = `linear-gradient(135deg, ${c.bg || '#110f15'}, ${c.card || '#1a171f'})`;
+  } else {
+    img.style.backgroundColor = t.colors.bg;
+    themeImageUrl(t.image).then((u) => { if (u) img.style.backgroundImage = `url("${u}")`; });
+  }
+  return img;
+}
+function themeDots(c) {
+  return el('span', { className: 'theme-dots' }, [el('i', { style: `background:${c.accent}` }), el('i', { style: `background:${c.second}` })]);
+}
+/** Wszystkie motywy do listy: wygląd z panelu, gotowe i własne. */
+function themeEntries() {
+  const srv = (lastAppearance && lastAppearance.colors) || { accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ffae1a', second: getComputedStyle(document.documentElement).getPropertyValue('--second').trim() || '#a98bff' };
+  return [
+    { key: 'server', kind: 'server', name: 'Motyw serwera', desc: 'Wygląd ustawiony przez administrację', colors: srv },
+    ...PRESETS().map((p) => ({ key: p.id, kind: 'preset', name: p.name, desc: p.desc, colors: p.colors, image: `preset:${p.id}` })),
+    ...customThemes.map((c) => ({ key: `custom:${c.id}`, kind: 'custom', name: c.name, desc: 'Własny motyw', colors: c.colors, image: c.image, custom: c })),
+  ];
+}
+function themeRowContent(t) {
+  return [themeThumb(t), el('span', { className: 'theme-text' }, [el('b', { textContent: t.name }), el('small', { textContent: t.desc })]), themeDots(t.colors)];
+}
+function renderThemes() {
+  const list = themeEntries();
+  const cur = list.find((t) => t.key === themeSel) || list[0];
+  const head = $('theme-current');
+  if (!head) return;
+  const open = !$('theme-list').classList.contains('hidden');
+  head.replaceChildren(...themeRowContent(cur), el('span', { className: 'theme-chev', innerHTML: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>' }));
+  head.setAttribute('aria-expanded', String(open));
+  const rows = list.map((t) => {
+    const pick = el('button', { type: 'button', className: 'theme-pick', role: 'option' }, themeRowContent(t));
+    pick.setAttribute('aria-selected', String(t.key === cur.key));
+    pick.onclick = async () => {
+      themeSel = t.key;
+      $('theme-list').classList.add('hidden');
+      renderThemes();
+      applyLook({ animate: true });
+      await saveTheme({ theme: t.key });
+    };
+    const row = el('div', { className: `theme-row${t.key === cur.key ? ' active' : ''}` }, [pick]);
+    if (t.kind === 'custom') {
+      const edit = el('button', { type: 'button', className: 'ghost-sm', textContent: 'Edytuj' });
+      edit.onclick = () => openThemeEditor(t.custom);
+      const del = el('button', { type: 'button', className: 'ghost-sm danger', textContent: 'Usuń' });
+      del.onclick = async () => {
+        if (!confirm(`Usunąć motyw „${t.name}”?`)) return;
+        customThemes = customThemes.filter((c) => c.id !== t.custom.id);
+        const patch = { customThemes };
+        if (themeSel === t.key) { themeSel = 'server'; patch.theme = 'server'; applyLook({ animate: true }); }
+        await saveTheme(patch);
+        renderThemes();
+      };
+      row.append(el('span', { className: 'theme-actions' }, [edit, del]));
+    }
+    row.append(el('span', { className: 'theme-check', textContent: t.key === cur.key ? '✓' : '' }));
+    return row;
+  });
+  const full = customThemes.length >= 10;
+  const add = el('button', { type: 'button', className: 'theme-add', disabled: full }, [
+    el('span', { className: 'theme-thumb plus', innerHTML: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }),
+    el('span', { className: 'theme-text' }, [el('b', { textContent: 'Własny motyw' }), el('small', { textContent: full ? 'Masz już 10 własnych motywów – usuń któryś, żeby dodać nowy' : 'Ustaw własne kolory i tło' })]),
+  ]);
+  add.onclick = () => openThemeEditor(null);
+  $('theme-list').replaceChildren(...rows, add);
+}
+
+// ---- edytor własnego motywu (panel z prawej) ----
+let teDraft = null;
+let teEditing = null; // id edytowanego motywu albo null (nowy)
+const TE_COLORS = [
+  ['accent', 'Kolor akcentu', 'Przycisk Graj, linki, aktywne ikony'],
+  ['bg', 'Kolor tła', 'Widoczny bez obrazka i na brzegach'],
+  ['card', 'Kolor kafelków', 'Karty i panele'],
+  ['second', 'Drugi kolor', 'Pobieranie w tle, mody z paczki'],
+];
+function teDefault() {
+  const base = effectiveTheme() || { colors: (lastAppearance && lastAppearance.colors) || PRESETS()[0].colors, image: null, dim: 30, blur: 0 };
+  return { name: '', colors: { ...base.colors }, image: base.image || null, dim: base.dim || 0, blur: base.blur || 0 };
+}
+function openThemeEditor(existing) {
+  teEditing = existing ? existing.id : null;
+  teDraft = existing ? JSON.parse(JSON.stringify(existing)) : teDefault();
+  $('te-title').textContent = existing ? 'Edytuj motyw' : 'Własny motyw';
+  $('te-name').value = teDraft.name || '';
+  $('te-error').textContent = '';
+  renderThemeEditor();
+  previewTheme = teDraft;
+  applyLook({ animate: true });
+  const ed = $('theme-editor');
+  ed.classList.add('open');
+  ed.setAttribute('aria-hidden', 'false');
+  setTimeout(() => $('te-name').focus(), 50);
+}
+function closeThemeEditor() {
+  const ed = $('theme-editor');
+  if (!ed.classList.contains('open')) return false;
+  ed.classList.remove('open');
+  ed.setAttribute('aria-hidden', 'true');
+  previewTheme = null;
+  teDraft = null;
+  applyLook({ animate: true });
+  return true;
+}
+function teLive() { previewTheme = { ...teDraft }; applyLook(); }
+function renderThemeEditor() {
+  const d = teDraft;
+  $('te-colors').replaceChildren(...TE_COLORS.map(([k, label, hint]) => {
+    const pick = el('input', { type: 'color', value: d.colors[k], 'aria-label': label });
+    const hex = el('input', { className: 'te-hex', value: d.colors[k], maxLength: 7, 'aria-label': `${label} (HEX)` });
+    pick.oninput = () => { d.colors[k] = pick.value; hex.value = pick.value; teLive(); };
+    hex.oninput = () => { const v = hex.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) { d.colors[k] = v.toLowerCase(); pick.value = v; teLive(); } };
+    return el('div', { className: 'te-color' }, [pick, el('span', { className: 'theme-text' }, [el('b', { textContent: label }), el('small', { textContent: hint })]), hex]);
+  }));
+  themeImageUrl(d.image).then((u) => {
+    $('te-preview').classList.toggle('hidden', !u);
+    $('te-noimg').classList.toggle('hidden', !!u);
+    if (u) $('te-preview').src = u;
+  });
+  $('te-gallery').replaceChildren(...PRESETS().map((p) => {
+    const b = el('button', { type: 'button', className: `te-gal${d.image === `preset:${p.id}` ? ' active' : ''}`, title: p.name, 'aria-label': `Tło: ${p.name}` });
+    b.style.backgroundImage = `url("${p.bg}")`;
+    b.onclick = () => { d.image = `preset:${p.id}`; renderThemeEditor(); teLive(); };
+    return b;
+  }));
+  $('te-dim').value = d.dim; $('te-dim-val').textContent = `${d.dim}%`;
+  $('te-blur').value = d.blur; $('te-blur-val').textContent = `${d.blur} px`;
+}
+async function teUseFile(file) {
+  $('te-error').textContent = '';
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { $('te-error').textContent = 'Wybierz obrazek PNG, JPG albo WEBP.'; return; }
+  if (file.size > 10 * 1024 * 1024) { $('te-error').textContent = 'Obrazek jest za duży – maksymalnie 10 MB.'; return; }
+  try {
+    const r = await L.themeSaveImage(new Uint8Array(await file.arrayBuffer()));
+    teDraft.image = r.file;
+    renderThemeEditor();
+    teLive();
+  } catch (e) { $('te-error').textContent = cleanErr(e); }
+}
+$('te-pick').onclick = () => $('te-file').click();
+$('te-file').onchange = () => { teUseFile($('te-file').files[0]); $('te-file').value = ''; };
+$('te-noimage').onclick = () => { teDraft.image = null; renderThemeEditor(); teLive(); };
+$('te-drop').addEventListener('dragover', (e) => { e.preventDefault(); $('te-drop').classList.add('over'); });
+$('te-drop').addEventListener('dragleave', () => $('te-drop').classList.remove('over'));
+$('te-drop').addEventListener('drop', (e) => { e.preventDefault(); $('te-drop').classList.remove('over'); teUseFile(e.dataTransfer.files[0]); });
+$('te-dim').oninput = () => { teDraft.dim = Number($('te-dim').value); $('te-dim-val').textContent = `${teDraft.dim}%`; teLive(); };
+$('te-blur').oninput = () => { teDraft.blur = Number($('te-blur').value); $('te-blur-val').textContent = `${teDraft.blur} px`; teLive(); };
+$('te-close').onclick = closeThemeEditor;
+$('te-cancel').onclick = closeThemeEditor;
+$('te-reset').onclick = () => {
+  const p = PRESETS()[0];
+  teDraft.colors = { ...((lastAppearance && lastAppearance.colors) || p.colors) };
+  teDraft.image = null; teDraft.dim = 30; teDraft.blur = 0;
+  renderThemeEditor();
+  teLive();
+};
+$('te-save').onclick = async () => {
+  const name = $('te-name').value.trim() || 'Mój motyw';
+  const t = { ...teDraft, name, id: teEditing || `c${Date.now().toString(36)}` };
+  if (!teEditing && customThemes.length >= 10) { $('te-error').textContent = 'Masz już 10 własnych motywów – usuń któryś, żeby dodać nowy.'; return; }
+  customThemes = teEditing ? customThemes.map((c) => (c.id === teEditing ? t : c)) : [...customThemes, t];
+  themeSel = `custom:${t.id}`;
+  $('theme-editor').classList.remove('open');
+  $('theme-editor').setAttribute('aria-hidden', 'true');
+  previewTheme = null;
+  teDraft = null;
+  await saveTheme({ customThemes, theme: themeSel });
+  renderThemes();
+  applyLook();
+};
+$('theme-current').onclick = () => { $('theme-list').classList.toggle('hidden'); renderThemes(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeThemeEditor()) e.stopImmediatePropagation(); }, true);
+L.getSettings().then(({ settings: s }) => {
+  themeSel = s.theme || 'server';
+  customThemes = s.customThemes || [];
+  renderThemes();
+  applyLook();
+}).catch(() => {});
 
 // ---------- układ „Scena” ----------
 const imageCache = new Map();
@@ -602,19 +868,51 @@ L.on('error', (msg) => {
 });
 
 // ---------- aktualizacje launchera ----------
+let updKnown = null; // wersja, o której wiemy, że jest dostępna (błąd pokazujemy tylko wtedy)
+let updState = null;
+/** Okrągły przycisk aktualizacji w górnym pasku (obok PL). Niewidoczny, gdy launcher jest aktualny. */
+function showUpdateButton(u) {
+  const b = $('btn-upd');
+  if (['available', 'downloading', 'ready', 'manual'].includes(u.state) && u.version) updKnown = u.version;
+  if (u.state === 'latest') updKnown = null;
+  const st = { available: 'available', downloading: 'downloading', ready: 'ready', manual: 'ready', error: updKnown ? 'error' : null, checking: updKnown && updState ? updState : null }[u.state] || null;
+  updState = st;
+  b.classList.toggle('hidden', !st);
+  if (!st) return;
+  b.dataset.state = st;
+  const pct = Math.max(0, Math.min(100, Number(u.percent) || 0));
+  $('upd-ring-fill').setAttribute('stroke-dasharray', `${((st === 'downloading' ? pct : 0) / 100) * 78.54} 78.54`);
+  const tip = {
+    available: `Dostępna nowa wersja ${u.version || updKnown} – kliknij, aby pobrać`,
+    downloading: `Pobieranie aktualizacji… ${pct}%`,
+    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : `Gotowe – kliknij, aby uruchomić ponownie i zainstalować wersję ${u.version}`,
+    error: 'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie',
+  }[st];
+  $('upd-tip').textContent = tip;
+  b.setAttribute('aria-label', tip);
+  b.dataset.manual = u.state === 'manual' ? '1' : '';
+}
+$('btn-upd').onclick = async () => {
+  const st = $('btn-upd').dataset.state;
+  try {
+    if (st === 'available' || st === 'error') await L.startUpdate({ install: false });
+    else if (st === 'ready') { if ($('btn-upd').dataset.manual) await L.showUpdateFile(); else await L.installUpdate(); }
+  } catch (e) { $('upd-tip').textContent = cleanErr(e); addLog('BŁĄD: ' + cleanErr(e)); }
+};
+
 function showUpdate(u) {
+  showUpdateButton(u);
   const bar = $('update-bar');
   const txt = $('update-text');
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   ['btn-update-start', 'btn-update-later', 'btn-update-install', 'btn-update-show'].forEach((id) => show(id, false));
-  bar.classList.remove('hidden');
+  // pasek na górze zostaje tylko dla aktualizacji wymaganej przez serwer (bez niej nie da się grać)
+  bar.classList.toggle('hidden', !u.forced);
   bar.classList.toggle('forced', !!u.forced);
-  switch (u.state) {
+  switch (u.forced ? u.state : 'none') {
     case 'available':
-      if (u.skipped && !u.forced) { bar.classList.add('hidden'); break; }
-      txt.textContent = u.forced ? `Wymagana aktualizacja do wersji ${u.version}` : `Dostępna nowa wersja ${u.version}`;
+      txt.textContent = `Wymagana aktualizacja do wersji ${u.version}`;
       show('btn-update-start', true);
-      show('btn-update-later', !u.forced);
       break;
     case 'downloading': txt.textContent = `Pobieranie aktualizacji ${u.version || ''}… ${u.percent || 0}%`; break;
     case 'ready': txt.textContent = `Wersja ${u.version} gotowa`; show('btn-update-install', true); break;
@@ -623,8 +921,8 @@ function showUpdate(u) {
   }
   const info = {
     checking: 'Sprawdzanie aktualizacji…', latest: 'Masz najnowszą wersję launchera.',
-    available: u.skipped && !u.forced ? `Dostępna wersja ${u.version} (odłożona – kliknij „Sprawdź aktualizacje”, żeby ją pokazać)` : `Dostępna wersja ${u.version}`,
-    downloading: `Pobieranie wersji ${u.version || ''}…`, ready: `Wersja ${u.version} pobrana – kliknij „Uruchom ponownie i zaktualizuj” na górze.`,
+    available: `Dostępna wersja ${u.version} – kliknij ikonę obok PL w górnym pasku.`,
+    downloading: `Pobieranie wersji ${u.version || ''}…`, ready: `Wersja ${u.version} pobrana – kliknij zieloną ikonę obok PL w górnym pasku.`,
     manual: `Wersja ${u.version} pobrana do folderu Pobrane – ten folder nie pozwala na automatyczną podmianę, uruchom nowy plik ręcznie.`,
     error: `Błąd aktualizacji: ${u.error || ''}`, dev: 'Tryb deweloperski – aktualizacje wyłączone.',
   }[u.state];
@@ -864,7 +1162,7 @@ async function autoSave() {
   try {
     await L.saveSettings(c);
     settingsSnapshot = snap;
-    animOn = c.uiAnim !== false;
+    animOn = c.uiAnim !== false; document.body.classList.toggle('no-anim', !animOn);
     refreshRam();
     const t = $('settings-saved');
     t.classList.add('show');
@@ -904,7 +1202,7 @@ async function init() {
   document.title = a.appName;
   launcherChangelog = a.changelog || null;
   I18N.set(a.lang);
-  animOn = a.uiAnim !== false;
+  animOn = a.uiAnim !== false; document.body.classList.toggle('no-anim', !animOn);
   $('version-info').dataset.version = a.version;
   if (a.portable) $('version-info').dataset.portable = '1';
   renderVersionInfo();

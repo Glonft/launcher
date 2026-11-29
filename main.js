@@ -326,6 +326,43 @@ async function backgroundImage(bg) {
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
+// ---------- obrazki własnych motywów (tylko u gracza, w folderze launchera) ----------
+const themeDir = () => path.join(app.getPath('userData'), 'themes');
+const THEME_IMG = /^img-[0-9a-f]{40}\.(png|jpg|webp)$/;
+
+/** Zapisuje obrazek tła własnego motywu. Sprawdza typ po zawartości pliku (PNG / JPG / WEBP) i rozmiar. */
+function saveThemeImage(bytes) {
+  const buf = Buffer.from(bytes || []);
+  if (!buf.length) throw new Error('Pusty plik.');
+  if (buf.length > 10 * 1024 * 1024) throw new Error('Obrazek jest za duży – maksymalnie 10 MB.');
+  const ext = buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png'
+    : buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? 'jpg'
+      : buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP' ? 'webp' : null;
+  if (!ext) throw new Error('To nie jest obrazek PNG, JPG ani WEBP.');
+  const name = `img-${require('crypto').createHash('sha1').update(buf).digest('hex')}.${ext}`;
+  fs.mkdirSync(themeDir(), { recursive: true });
+  fs.writeFileSync(path.join(themeDir(), name), buf);
+  return { file: name, url: themeImage(name) };
+}
+
+/** Obrazek własnego motywu jako data: URL (null, gdy pliku już nie ma na dysku). */
+function themeImage(file) {
+  if (!THEME_IMG.test(String(file || ''))) return null;
+  try {
+    const buf = fs.readFileSync(path.join(themeDir(), file));
+    const mime = file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch { return null; }
+}
+
+/** Przy starcie usuwa obrazki, których nie używa już żaden własny motyw. */
+function cleanThemeImages() {
+  try {
+    const used = new Set((settings.get().customThemes || []).map((t) => t.image));
+    for (const f of fs.readdirSync(themeDir())) if (THEME_IMG.test(f) && !used.has(f)) fs.unlinkSync(path.join(themeDir(), f));
+  } catch { /* brak folderu */ }
+}
+
 // ---------- status na Discordzie (Rich Presence) ----------
 let presence = null;
 let gameStartedAt = null;
@@ -578,6 +615,7 @@ async function changeGameDir(newDir, move) {
 // Aktualizacje nie instalują się same: gracz klika „Zaktualizuj” albo „Później”.
 // Wyjątek: minimalna wersja ustawiona przez admina w panelu (minLauncher) – wtedy aktualizacja jest wymagana.
 let installWhenReady = false;
+let startAfterCheck = false; // „spróbuj ponownie” po błędzie: sprawdź jeszcze raz i od razu pobierz
 
 function forcedVersion() {
   return requiredLauncher(cachedManifest());
@@ -586,6 +624,8 @@ function forcedVersion() {
 function setUpdate(s) {
   updateState = { ...s, forced: forcedVersion(), skipped: !!s.version && settings.get().skippedUpdate === s.version };
   send('update', updateState);
+  if (updateState.state === 'available' && startAfterCheck) { startAfterCheck = false; setTimeout(() => startUpdate({ install: false }), 0); }
+  if (['latest', 'error'].includes(updateState.state)) startAfterCheck = false;
   if (updateState.state === 'ready' && installWhenReady && !running) {
     installWhenReady = false;
     setTimeout(() => installUpdate(), 800);
@@ -599,12 +639,16 @@ function checkForUpdate() {
   return autoUpdater.checkForUpdates().catch((e) => setUpdate({ state: 'error', error: String(e.message || e).split('\n')[0] }));
 }
 
-/** „Zaktualizuj”: pobiera i od razu instaluje (restart launchera). */
-function startUpdate() {
+/**
+ * „Zaktualizuj”: pobiera aktualizację. Z paska wymaganej aktualizacji od razu też instaluje (restart),
+ * z przycisku w górnym pasku ({ install: false }) czeka, aż gracz kliknie „uruchom ponownie”.
+ */
+function startUpdate(o = {}) {
   if (!app.isPackaged) return;
   if (updateState.state === 'ready') return installUpdate();
+  if (updateState.state === 'error') { startAfterCheck = true; return checkForUpdate(); }
   if (updateState.state !== 'available') return;
-  installWhenReady = true;
+  installWhenReady = o.install !== false || !!updateState.forced;
   setUpdate({ state: 'downloading', version: updateState.version, percent: 0 });
   if (portableUpdater) return portableUpdater.download();
   return autoUpdater.downloadUpdate().catch((e) => setUpdate({ state: 'error', error: String(e.message || e).split('\n')[0] }));
@@ -661,7 +705,10 @@ app.whenReady().then(() => {
     discordRpcButton: false, // przycisk z zaproszeniem pod statusem – domyślnie wyłączony
     uiAnim: true, // animacje przejść między stronami
     lang: 'pl', // język launchera (przycisk PL/EN w rogu)
+    theme: 'server', // motyw launchera: 'server' = wygląd z panelu
+    customThemes: [], // własne motywy gracza (maks. 10)
   });
+  cleanThemeImages();
 
   const changelog = () => readChangelog(path.join(__dirname, 'CHANGELOG.md'));
   ipcMain.handle('app:get', () => {
@@ -930,6 +977,8 @@ app.whenReady().then(() => {
     try { return await imageDataUrl(img); } catch (e) { log(`Nie udało się wczytać obrazka (${e.message}).`); return null; }
   });
   ipcMain.handle('discord:counts', () => discordInviteCounts(cachedManifest()));
+  ipcMain.handle('theme:saveImage', (_e, bytes) => saveThemeImage(bytes));
+  ipcMain.handle('theme:image', (_e, file) => themeImage(file));
   ipcMain.handle('appearance:background', async (_e, bg) => {
     try { return await backgroundImage(bg); } catch (e) { log(`Nie udało się wczytać tła launchera (${e.message}).`); return null; }
   });
@@ -971,7 +1020,7 @@ app.whenReady().then(() => {
     if (settings.get().skippedUpdate) settings.set({ skippedUpdate: null });
     return checkForUpdate();
   });
-  ipcMain.handle('update:start', () => startUpdate());
+  ipcMain.handle('update:start', (_e, o) => startUpdate(o || {}));
   ipcMain.handle('update:later', () => {
     if (forcedVersion()) throw new Error('Ta aktualizacja jest wymagana przez serwer.');
     if (updateState.version) settings.set({ skippedUpdate: updateState.version });

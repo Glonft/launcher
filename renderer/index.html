@@ -6,6 +6,7 @@
   <title>Launcher</title>
   <link rel="stylesheet" href="style.css">
   <script src="theme.js"></script>
+  <script src="themes.js"></script>
   <script src="theme-boot.js"></script>
 </head>
 <body>
@@ -14,6 +15,14 @@
   <div class="brand"><img id="brand-icon" src="app-icon.png" alt=""><span id="brand-name">MelinaSMP Launcher</span></div>
   <div class="win-ctrl">
     <button id="btn-lang" class="tb-btn lang" title="Język / Language" aria-label="Język">PL</button>
+    <button id="btn-upd" class="tb-btn upd hidden" data-state="available" aria-label="Dostępna aktualizacja launchera">
+      <svg class="upd-ring" aria-hidden="true" width="30" height="30" viewBox="0 0 30 30"><circle class="upd-track" cx="15" cy="15" r="12.5"/><circle id="upd-ring-fill" class="upd-fill" cx="15" cy="15" r="12.5" stroke-dasharray="0 78.54"/></svg>
+      <svg class="upd-ico i-available" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19h14"/></svg>
+      <svg class="upd-ico i-downloading" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v12M7 12l5 5 5-5"/></svg>
+      <svg class="upd-ico i-ready" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg>
+      <svg class="upd-ico i-error" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>
+      <span id="upd-tip" class="upd-tip" role="tooltip"></span>
+    </button>
     <span class="win-sep"></span>
       <button id="tb-min" class="tb-btn" title="Minimalizuj" aria-label="Minimalizuj"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button id="tb-max" class="tb-btn" title="Maksymalizuj" aria-label="Maksymalizuj"><svg id="tb-max-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9"/></svg></button>
@@ -211,6 +220,18 @@
       <section id="settings" class="page hidden" data-page="settings">
         <div class="page-body">
 
+          <section class="card theme-card" aria-labelledby="theme-title">
+            <div class="theme-head">
+              <span class="theme-ico"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg></span>
+              <div><h2 id="theme-title">Motywy launchera</h2><p>Wszystkie motywy są dostępne dla każdego gracza</p></div>
+            </div>
+            <div class="theme-body">
+              <button type="button" id="theme-current" class="theme-row current" aria-expanded="false" aria-controls="theme-list"></button>
+              <div id="theme-list" class="theme-list hidden" role="listbox" aria-label="Motywy"></div>
+              <p id="theme-msg" class="hint hidden"></p>
+            </div>
+          </section>
+
           <h3>Alokacja RAM</h3>
           <label class="field">
             <span>Dla gry: <b id="ram-max-val"></b></span>
@@ -304,6 +325,37 @@
       </div>
     </div>
   </div>
+
+  <!-- Własny motyw: panel wysuwany z prawej -->
+  <aside id="theme-editor" class="theme-editor" aria-label="Własny motyw" aria-hidden="true">
+    <header class="te-head"><h2 id="te-title">Własny motyw</h2><button type="button" id="te-close" class="te-x" aria-label="Zamknij"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="te-body">
+      <label class="field"><span>Nazwa motywu</span><input id="te-name" maxlength="40" placeholder="Mój motyw"></label>
+      <h3>Kolory</h3>
+      <div id="te-colors" class="te-colors"></div>
+      <h3>Tło</h3>
+      <div id="te-drop" class="te-drop">
+        <img id="te-preview" alt="" class="hidden">
+        <span id="te-noimg" class="muted">Bez obrazka – sam kolor tła</span>
+      </div>
+      <div class="row te-bg-btns">
+        <button type="button" id="te-pick">Zmień obrazek…</button>
+        <button type="button" id="te-noimage" class="ghost-sm">Usuń obrazek</button>
+        <input type="file" id="te-file" accept="image/png,image/jpeg,image/webp" class="hidden">
+      </div>
+      <p class="hint">PNG, JPG lub WEBP, do 10 MB. Możesz też przeciągnąć plik na podgląd.</p>
+      <p id="te-error" class="error"></p>
+      <span class="te-label">Wybierz z gotowych</span>
+      <div id="te-gallery" class="te-gallery"></div>
+      <label class="field"><span>Przyciemnienie: <b id="te-dim-val"></b></span><input type="range" id="te-dim" min="0" max="80" step="1"></label>
+      <label class="field"><span>Rozmycie: <b id="te-blur-val"></b></span><input type="range" id="te-blur" min="0" max="20" step="1"></label>
+    </div>
+    <footer class="te-foot">
+      <button type="button" id="te-save" class="accent-btn">Zapisz</button>
+      <button type="button" id="te-cancel" class="ghost-sm">Anuluj</button>
+      <button type="button" id="te-reset" class="ghost-sm">Przywróć domyślne</button>
+    </footer>
+  </aside>
 
   <!-- Logowanie (przed wejściem do launchera): Logowanie / Reset hasła / Rejestracja -->
   <div id="add-account" class="overlay login hidden">

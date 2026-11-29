@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('launcher', {
   getPlayers: () => invoke('server:players'),
   backgroundImage: (bg) => invoke('appearance:background', bg),
   image: (img) => invoke('appearance:image', img),
+  themeSaveImage: (bytes) => invoke('theme:saveImage', bytes),
+  themeImage: (file) => invoke('theme:image', file),
   discordCounts: () => invoke('discord:counts'),
   winMinimize: () => invoke('win:minimize'),
   winToggleMax: () => invoke('win:toggleMax'),
@@ -58,7 +60,7 @@ contextBridge.exposeInMainWorld('launcher', {
   getUpdate: () => invoke('update:get'),
   checkUpdate: () => invoke('update:check'),
   installUpdate: () => invoke('update:install'),
-  startUpdate: () => invoke('update:start'),
+  startUpdate: (o) => invoke('update:start', o),
   laterUpdate: () => invoke('update:later'),
   showUpdateFile: () => invoke('update:showFile'),
 
