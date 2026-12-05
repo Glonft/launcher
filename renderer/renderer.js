@@ -26,13 +26,17 @@ function addLog(msg) {
 }
 /** Log na ekranie Start – wysuwa się przed kafelki (Wydarzenia i Graj chowają się za nim). */
 function setLog(show) {
-  $('log-wrap').classList.toggle('hidden', !show);
+  $('log-wrap').classList.toggle('open', show);
   $('page-home').classList.toggle('log-open', show);
   $('btn-log').title = show ? 'Ukryj log' : 'Pokaż log';
   $('btn-log').classList.toggle('active', show);
   if (show) { const log = $('log'); log.scrollTop = log.scrollHeight; }
 }
-$('btn-log').onclick = (e) => { e.preventDefault(); setLog($('log-wrap').classList.contains('hidden')); };
+$('btn-log').onclick = (e) => { e.preventDefault(); setLog(!$('log-wrap').classList.contains('open')); };
+// klik poza konsolą ją zamyka
+document.addEventListener('mousedown', (e) => {
+  if ($('log-wrap').classList.contains('open') && !e.target.closest('#log-wrap, #btn-log')) setLog(false);
+});
 $('btn-log-close').onclick = () => setLog(false);
 
 // ---------- informacje z paczki (serwer, newsy) ----------
@@ -83,34 +87,44 @@ function applyAppearance(a) {
   try { localStorage.setItem('melina.appearance', JSON.stringify({ colors: (a && a.colors) || null })); } catch { /* bez znaczenia */ }
   const l = (a && a.layout) || {};
   applyRail(l);
-  applyTiles(a && a.tiles);
+  lastTiles = (a && a.tiles) || null;
   lastAppearance = a || null;
   applyLook();
+  renderThemes();
 }
 
 // ---------- motywy launchera ----------
 // Motyw gracza ('server' = wygląd z panelu, id gotowego motywu albo 'custom:<id>') ma pierwszeństwo przed wyglądem z panelu.
 let lastAppearance = null;
+// kafelki z ostatniego uruchomienia – rozmycie i przezroczystość od razu, zanim przyjdą ustawienia z panelu
+let lastTiles = (() => { try { return JSON.parse(localStorage.getItem('melina.look') || 'null').tiles || null; } catch { return null; } })();
 let themeSel = 'server';
 let customThemes = [];
-let previewTheme = null; // podgląd na żywo z edytora własnego motywu
+let previewTheme = null; // podgląd na żywo z edytora motywu
 let lookToken = 0;
 let serverBgUrl = null;
 const PRESETS = () => window.MelinaThemes || [];
-const presetById = (id) => PRESETS().find((t) => t.id === id) || null;
+const serverThemes = () => (lastAppearance && lastAppearance.themes) || [];
+const hiddenPresets = () => (lastAppearance && lastAppearance.hiddenThemes) || [];
+const presetById = (id) => PRESETS().find((t) => t.id === ((window.MelinaThemeAlias || {})[id] || id)) || null;
+const FX0 = { gradient: false, angle: 135, glow: 0, glowColor: null, shadow: 40, anim: 'none', emoji: { a: '', b: '', count: 0, speed: 4 } };
+const withFx = (t) => ({ cardAlpha: 0, vignette: 0, ...t, fx: { ...FX0, ...(t.fx || {}), emoji: { ...FX0.emoji, ...((t.fx || {}).emoji || {}) } } });
 
-/** Motyw do nałożenia: { colors, image, dim, blur } albo null (= wygląd z panelu). */
+/** Motyw do nałożenia: { colors, image, dim, blur, cardAlpha, vignette, fx } albo null (= wygląd z panelu). */
 function effectiveTheme() {
-  if (previewTheme) return previewTheme;
-  if (themeSel.startsWith('custom:')) return customThemes.find((t) => `custom:${t.id}` === themeSel) || null;
+  if (previewTheme) return withFx(previewTheme);
+  if (themeSel.startsWith('custom:')) { const c = customThemes.find((t) => `custom:${t.id}` === themeSel); return c ? withFx(c) : null; }
+  if (themeSel.startsWith('srv:')) { const t = serverThemes().find((x) => `srv:${x.id}` === themeSel); return t ? withFx({ colors: t.colors, image: t.image ? `srv:${t.id}` : null, dim: t.dim, blur: t.blur }) : null; }
+  if (hiddenPresets().includes((presetById(themeSel) || {}).id)) return null;
   const p = presetById(themeSel);
-  return p ? { colors: p.colors, image: `preset:${p.id}`, dim: p.dim, blur: p.blur } : null;
+  return p ? withFx({ colors: p.colors, image: `preset:${p.id}`, dim: p.dim, blur: p.blur }) : null;
 }
 
 /** Adres obrazka motywu: gotowe tło z launchera albo obrazek gracza z dysku (null, gdy pliku już nie ma). */
 async function themeImageUrl(image) {
   if (!image) return null;
   if (image.startsWith('preset:')) { const p = presetById(image.slice(7)); return p ? p.bg : null; }
+  if (image.startsWith('srv:')) { const t = serverThemes().find((x) => x.id === image.slice(4)); return t && t.image ? L.serverThemeImage(t.image).catch(() => null) : null; }
   return L.themeImage(image).catch(() => null);
 }
 
@@ -121,21 +135,68 @@ function themeMsg(text) {
   m.classList.toggle('hidden', !text);
 }
 
-/** Nakłada kolory i tło (motyw gracza albo wygląd z panelu). Z płynnym przejściem, gdy animacje są włączone. */
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgbaOf = (h, a) => `rgba(${hexRgb(h).join(', ')}, ${a})`;
+
+/** Efekty motywu (gradient, poświata, cień kart, winieta, animacja, latające emoji) – zmienne CSS i klasy na <body>. */
+function applyFx(t) {
+  const root = document.documentElement;
+  const b = document.body;
+  const fx = t ? t.fx : FX0;
+  const c = t ? t.colors : null;
+  const accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#ffae1a';
+  const second = getComputedStyle(root).getPropertyValue('--second').trim() || '#a98bff';
+  b.classList.toggle('fx-grad', !!fx.gradient);
+  root.style.setProperty('--fx-grad', `linear-gradient(${fx.angle}deg, ${accent}, ${second})`);
+  b.classList.toggle('fx-glow', fx.glow > 0);
+  root.style.setProperty('--fx-glow', fx.glow > 0 ? `0 0 ${Math.round(6 + fx.glow * 0.34)}px ${rgbaOf(fx.glowColor || (c && c.accent) || accent, (0.25 + fx.glow / 160).toFixed(2))}` : 'none');
+  b.classList.toggle('fx-shadow', !!t);
+  root.style.setProperty('--fx-card-shadow', `0 ${Math.round(4 + fx.shadow / 6)}px ${Math.round(10 + fx.shadow / 2.5)}px rgba(0, 0, 0, ${(fx.shadow / 110).toFixed(2)})`);
+  $('bg-vignette').style.opacity = String(((t && t.vignette) || 0) / 100);
+  for (const a of ['flow', 'pulse', 'drift']) b.classList.toggle(`fx-anim-${a}`, animOn && fx.anim === a);
+  renderEmoji(animOn ? fx.emoji : null);
+}
+
+/** Latające emoji w tle (wyłączone razem z animacjami launchera). */
+function renderEmoji(e) {
+  const box = $('fx-emoji');
+  const list = e ? [e.a, e.b].filter(Boolean) : [];
+  const n = list.length ? e.count : 0;
+  const key = `${list.join('|')}:${n}:${e ? e.speed : 0}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren();
+  for (let i = 0; i < n; i++) {
+    const s = el('span', { className: 'fx-em', textContent: list[i % list.length] });
+    const dur = (26 - e.speed * 2) * (0.75 + Math.random() * 0.5);
+    s.style.left = `${Math.random() * 100}%`;
+    s.style.fontSize = `${14 + Math.random() * 18}px`;
+    s.style.animationDuration = `${dur.toFixed(1)}s`;
+    s.style.animationDelay = `-${(Math.random() * dur).toFixed(1)}s`;
+    s.style.setProperty('--sway', `${(Math.random() * 60 - 30).toFixed(0)}px`);
+    box.append(s);
+  }
+}
+
+/** Nakłada kolory, tło i efekty (motyw gracza albo wygląd z panelu). Z płynnym przejściem, gdy animacje są włączone. */
 async function applyLook({ animate = false } = {}) {
   const my = ++lookToken;
   const T = window.MelinaTheme;
   const t = effectiveTheme();
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (animate && animOn && !reduce) {
+  const anim = animate && animOn && !reduce;
+  if (anim) {
     document.documentElement.classList.add('theme-anim');
     clearTimeout(applyLook.t);
-    applyLook.t = setTimeout(() => document.documentElement.classList.remove('theme-anim'), 380);
+    applyLook.t = setTimeout(() => document.documentElement.classList.remove('theme-anim'), 420);
   }
   const colors = t ? t.colors : (lastAppearance && lastAppearance.colors);
   if (colors && T) T.apply(colors);
   else if (T) for (const k of Object.keys(T.vars({}))) document.documentElement.style.removeProperty(k);
-  try { localStorage.setItem('melina.look', JSON.stringify({ colors: colors || null })); } catch { /* bez znaczenia */ }
+  // przezroczystość kafelków liczona z kolorów AKTUALNEGO motywu (wcześniej zostawał kolor sprzed zmiany do restartu)
+  applyTiles(t && t.cardAlpha ? { opacity: t.cardAlpha, blur: lastTiles ? lastTiles.blur : true } : lastTiles);
+  applyFx(t);
+  try { localStorage.setItem('melina.look', JSON.stringify({ colors: colors || null, tiles: lastTiles })); } catch { /* bez znaczenia */ }
   let url = null;
   let dim = 0;
   let blur = 0;
@@ -159,17 +220,25 @@ async function applyLook({ animate = false } = {}) {
     } else { currentBg = null; serverBgUrl = null; }
   }
   const layer = $('bg-layer');
-  const paint = () => {
-    layer.style.filter = blur ? `blur(${blur}px)` : '';
-    $('bg-dim').style.opacity = String(dim / 100);
-    layer.style.backgroundImage = url ? `url("${url}")` : '';
-    document.body.classList.toggle('has-bg', !!url);
+  const css = url ? `url("${url}")` : '';
+  const paint = (target) => {
+    target.style.filter = blur ? `blur(${blur}px)` : '';
+    target.style.backgroundImage = css;
   };
-  const same = layer.style.backgroundImage === (url ? `url("${url}")` : '');
-  if (animate && animOn && !reduce && !same && document.body.classList.contains('has-bg')) {
-    layer.classList.add('fade');
-    setTimeout(() => { if (my === lookToken) paint(); layer.classList.remove('fade'); }, 150);
-  } else paint();
+  $('bg-dim').style.opacity = String(dim / 100);
+  if (layer.style.backgroundImage === css) { paint(layer); document.body.classList.toggle('has-bg', !!url); return; }
+  if (anim && url && document.body.classList.contains('has-bg')) {
+    // płynne przejście tła: nowa warstwa zanika nad starą
+    const next = $('bg-layer-next');
+    paint(next);
+    next.classList.add('show');
+    setTimeout(() => {
+      if (my !== lookToken) return;
+      paint(layer);
+      next.classList.remove('show');
+    }, 420);
+  } else paint(layer);
+  document.body.classList.toggle('has-bg', !!url);
 }
 
 async function saveTheme(patch) {
@@ -179,183 +248,286 @@ async function saveTheme(patch) {
   } catch (e) { themeMsg(cleanErr(e)); }
 }
 
-function themeThumb(t, cls = 'theme-thumb') {
-  const img = el('span', { className: cls });
-  if (t.kind === 'server') {
-    const c = (lastAppearance && lastAppearance.colors) || {};
-    if (serverBgUrl) img.style.backgroundImage = `url("${serverBgUrl}")`;
-    else img.style.background = `linear-gradient(135deg, ${c.bg || '#110f15'}, ${c.card || '#1a171f'})`;
-  } else {
-    img.style.backgroundColor = t.colors.bg;
-    themeImageUrl(t.image).then((u) => { if (u) img.style.backgroundImage = `url("${u}")`; });
-  }
-  return img;
-}
-function themeDots(c) {
-  return el('span', { className: 'theme-dots' }, [el('i', { style: `background:${c.accent}` }), el('i', { style: `background:${c.second}` })]);
-}
-/** Wszystkie motywy do listy: wygląd z panelu, gotowe i własne. */
+/** Wszystkie motywy: wygląd z panelu, gotowe i własne. */
 function themeEntries() {
-  const srv = (lastAppearance && lastAppearance.colors) || { accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ffae1a', second: getComputedStyle(document.documentElement).getPropertyValue('--second').trim() || '#a98bff' };
+  const srv = (lastAppearance && lastAppearance.colors) || window.MelinaTheme.normalize(null);
   return [
-    { key: 'server', kind: 'server', name: 'Motyw serwera', desc: 'Wygląd ustawiony przez administrację', colors: srv },
-    ...PRESETS().map((p) => ({ key: p.id, kind: 'preset', name: p.name, desc: p.desc, colors: p.colors, image: `preset:${p.id}` })),
-    ...customThemes.map((c) => ({ key: `custom:${c.id}`, kind: 'custom', name: c.name, desc: 'Własny motyw', colors: c.colors, image: c.image, custom: c })),
+    { key: 'server', kind: 'server', name: 'Motyw serwera', colors: srv },
+    ...serverThemes().map((t) => ({ key: `srv:${t.id}`, kind: 'server-theme', name: t.name, colors: t.colors })),
+    ...PRESETS().filter((p) => !hiddenPresets().includes(p.id)).map((p) => ({ key: p.id, kind: 'preset', name: p.name, colors: p.colors })),
+    ...customThemes.map((c) => ({ key: `custom:${c.id}`, kind: 'custom', name: c.name, colors: c.colors, custom: c })),
   ];
 }
-function themeRowContent(t) {
-  return [themeThumb(t), el('span', { className: 'theme-text' }, [el('b', { textContent: t.name }), el('small', { textContent: t.desc })]), themeDots(t.colors)];
+const selKey = () => (presetById(themeSel) ? presetById(themeSel).id : themeSel);
+
+/** Kafelek motywu: podgląd w kolorach motywu (mini karta z ikoną i dwiema kreskami) + pasek z kółkiem wyboru i nazwą. */
+function themeTile(t, active) {
+  const c = window.MelinaTheme.vars(t.colors);
+  const prev = el('span', { className: 'tt-prev' }, el('span', { className: 'tt-card' }, el('i', { className: 'tt-ico' }), el('span', { className: 'tt-lines' }, el('i'), el('i'))));
+  prev.style.background = t.colors.bg;
+  const card = prev.querySelector('.tt-card');
+  card.style.background = window.MelinaTheme.mix(t.colors.bg, t.colors.card, 0.85);
+  card.style.borderColor = c['--line'];
+  prev.querySelector('.tt-ico').style.background = t.colors.accent;
+  const [l1, l2] = prev.querySelectorAll('.tt-lines i');
+  l1.style.background = c['--text']; l2.style.background = c['--muted'];
+  const tile = el('div', { className: `theme-tile${active ? ' active' : ''}` });
+  const pick = el('button', { type: 'button', className: 'tt-pick', role: 'radio', 'aria-checked': String(active), 'aria-label': t.name },
+    prev, el('span', { className: 'tt-bar' }, el('span', { className: 'tt-radio' }), el('span', { className: 'tt-name', textContent: t.name })));
+  pick.onclick = async () => {
+    if (themeSel === t.key) return;
+    themeSel = t.key;
+    renderThemes();
+    applyLook({ animate: true });
+    await saveTheme({ theme: t.key });
+  };
+  tile.append(pick);
+  if (t.kind === 'custom') {
+    const edit = el('button', { type: 'button', className: 'tt-act', title: 'Edytuj', 'aria-label': `Edytuj motyw ${t.name}`, innerHTML: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>' });
+    edit.onclick = () => openThemeEditor(t.custom);
+    const del = el('button', { type: 'button', className: 'tt-act danger', title: 'Usuń', 'aria-label': `Usuń motyw ${t.name}`, innerHTML: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>' });
+    del.onclick = async () => {
+      if (!confirm(`Usunąć motyw „${t.name}”?`)) return;
+      customThemes = customThemes.filter((x) => x.id !== t.custom.id);
+      const patch = { customThemes };
+      if (themeSel === t.key) { themeSel = 'server'; patch.theme = 'server'; applyLook({ animate: true }); }
+      await saveTheme(patch);
+      renderThemes();
+    };
+    tile.append(el('span', { className: 'tt-acts' }, edit, del));
+  }
+  return tile;
 }
 function renderThemes() {
-  const list = themeEntries();
-  const cur = list.find((t) => t.key === themeSel) || list[0];
-  const head = $('theme-current');
-  if (!head) return;
-  const open = !$('theme-list').classList.contains('hidden');
-  head.replaceChildren(...themeRowContent(cur), el('span', { className: 'theme-chev', innerHTML: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>' }));
-  head.setAttribute('aria-expanded', String(open));
-  const rows = list.map((t) => {
-    const pick = el('button', { type: 'button', className: 'theme-pick', role: 'option' }, themeRowContent(t));
-    pick.setAttribute('aria-selected', String(t.key === cur.key));
-    pick.onclick = async () => {
-      themeSel = t.key;
-      $('theme-list').classList.add('hidden');
-      renderThemes();
-      applyLook({ animate: true });
-      await saveTheme({ theme: t.key });
-    };
-    const row = el('div', { className: `theme-row${t.key === cur.key ? ' active' : ''}` }, [pick]);
-    if (t.kind === 'custom') {
-      const edit = el('button', { type: 'button', className: 'ghost-sm', textContent: 'Edytuj' });
-      edit.onclick = () => openThemeEditor(t.custom);
-      const del = el('button', { type: 'button', className: 'ghost-sm danger', textContent: 'Usuń' });
-      del.onclick = async () => {
-        if (!confirm(`Usunąć motyw „${t.name}”?`)) return;
-        customThemes = customThemes.filter((c) => c.id !== t.custom.id);
-        const patch = { customThemes };
-        if (themeSel === t.key) { themeSel = 'server'; patch.theme = 'server'; applyLook({ animate: true }); }
-        await saveTheme(patch);
-        renderThemes();
-      };
-      row.append(el('span', { className: 'theme-actions' }, [edit, del]));
-    }
-    row.append(el('span', { className: 'theme-check', textContent: t.key === cur.key ? '✓' : '' }));
-    return row;
-  });
+  const grid = $('theme-grid');
+  if (!grid) return;
+  const cur = selKey();
   const full = customThemes.length >= 10;
-  const add = el('button', { type: 'button', className: 'theme-add', disabled: full }, [
-    el('span', { className: 'theme-thumb plus', innerHTML: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }),
-    el('span', { className: 'theme-text' }, [el('b', { textContent: 'Własny motyw' }), el('small', { textContent: full ? 'Masz już 10 własnych motywów – usuń któryś, żeby dodać nowy' : 'Ustaw własne kolory i tło' })]),
-  ]);
+  const add = el('button', { type: 'button', className: 'theme-tile tt-add', disabled: full, title: full ? 'Masz już 10 własnych motywów – usuń któryś, żeby dodać nowy' : '' },
+    el('span', { className: 'tt-plus', innerHTML: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }),
+    el('b', { textContent: 'Własny motyw' }), el('small', { textContent: full ? 'Limit 10 motywów' : 'Ustaw własne kolory i tło' }));
   add.onclick = () => openThemeEditor(null);
-  $('theme-list').replaceChildren(...rows, add);
+  grid.replaceChildren(...themeEntries().map((t) => themeTile(t, t.key === cur)), add);
 }
 
-// ---- edytor własnego motywu (panel z prawej) ----
+// ---- edytor motywu (panel z prawej, zakładki Palety / Tła / Efekty / Ogólne) ----
 let teDraft = null;
+let teStart = '';
 let teEditing = null; // id edytowanego motywu albo null (nowy)
-const TE_COLORS = [
-  ['accent', 'Kolor akcentu', 'Przycisk Graj, linki, aktywne ikony'],
-  ['bg', 'Kolor tła', 'Widoczny bez obrazka i na brzegach'],
-  ['card', 'Kolor kafelków', 'Karty i panele'],
-  ['second', 'Drugi kolor', 'Pobieranie w tle, mody z paczki'],
-];
-function teDefault() {
-  const base = effectiveTheme() || { colors: (lastAppearance && lastAppearance.colors) || PRESETS()[0].colors, image: null, dim: 30, blur: 0 };
-  return { name: '', colors: { ...base.colors }, image: base.image || null, dim: base.dim || 0, blur: base.blur || 0 };
+let teTab = 'palette';
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function hexHsl(h) {
+  let [r, g, b] = hexRgb(h).map((v) => v / 255);
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b);
+  let hh = 0; let ss = 0; const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    ss = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    hh = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hh /= 6;
+  }
+  return [hh, ss, l];
+}
+function hslHex(hh, ss, l) {
+  const f = (n) => { const k = (n + hh * 12) % 12; const a = ss * Math.min(l, 1 - l); return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255); };
+  return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Nowy motyw zaczyna się od kopii aktualnie wybranego. */
+function teFromCurrent() {
+  const t = effectiveTheme() || withFx({ colors: (lastAppearance && lastAppearance.colors) || window.MelinaTheme.normalize(null), image: null, dim: 30, blur: 0 });
+  const p = presetById(themeSel);
+  return JSON.parse(JSON.stringify({ name: p ? `${p.name} – kopia` : '', colors: t.colors, image: t.image || null, dim: t.dim || 0, blur: t.blur || 0, cardAlpha: t.cardAlpha || 0, vignette: t.vignette || 0, fx: t.fx }));
 }
 function openThemeEditor(existing) {
   teEditing = existing ? existing.id : null;
-  teDraft = existing ? JSON.parse(JSON.stringify(existing)) : teDefault();
-  $('te-title').textContent = existing ? 'Edytuj motyw' : 'Własny motyw';
-  $('te-name').value = teDraft.name || '';
+  teDraft = existing ? withFx(JSON.parse(JSON.stringify(existing))) : withFx(teFromCurrent());
+  teStart = JSON.stringify(teDraft);
   $('te-error').textContent = '';
+  teTab = 'palette';
   renderThemeEditor();
   previewTheme = teDraft;
   applyLook({ animate: true });
   const ed = $('theme-editor');
   ed.classList.add('open');
   ed.setAttribute('aria-hidden', 'false');
-  setTimeout(() => $('te-name').focus(), 50);
+  $('te-scrim').classList.add('open');
 }
 function closeThemeEditor() {
   const ed = $('theme-editor');
   if (!ed.classList.contains('open')) return false;
   ed.classList.remove('open');
   ed.setAttribute('aria-hidden', 'true');
+  $('te-scrim').classList.remove('open');
   previewTheme = null;
   teDraft = null;
   applyLook({ animate: true });
   return true;
 }
-function teLive() { previewTheme = { ...teDraft }; applyLook(); }
-function renderThemeEditor() {
-  const d = teDraft;
-  $('te-colors').replaceChildren(...TE_COLORS.map(([k, label, hint]) => {
-    const pick = el('input', { type: 'color', value: d.colors[k], 'aria-label': label });
-    const hex = el('input', { className: 'te-hex', value: d.colors[k], maxLength: 7, 'aria-label': `${label} (HEX)` });
-    pick.oninput = () => { d.colors[k] = pick.value; hex.value = pick.value; teLive(); };
-    hex.oninput = () => { const v = hex.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) { d.colors[k] = v.toLowerCase(); pick.value = v; teLive(); } };
-    return el('div', { className: 'te-color' }, [pick, el('span', { className: 'theme-text' }, [el('b', { textContent: label }), el('small', { textContent: hint })]), hex]);
-  }));
-  themeImageUrl(d.image).then((u) => {
-    $('te-preview').classList.toggle('hidden', !u);
-    $('te-noimg').classList.toggle('hidden', !!u);
-    if (u) $('te-preview').src = u;
-  });
-  $('te-gallery').replaceChildren(...PRESETS().map((p) => {
-    const b = el('button', { type: 'button', className: `te-gal${d.image === `preset:${p.id}` ? ' active' : ''}`, title: p.name, 'aria-label': `Tło: ${p.name}` });
-    b.style.backgroundImage = `url("${p.bg}")`;
-    b.onclick = () => { d.image = `preset:${p.id}`; renderThemeEditor(); teLive(); };
-    return b;
-  }));
-  $('te-dim').value = d.dim; $('te-dim-val').textContent = `${d.dim}%`;
-  $('te-blur').value = d.blur; $('te-blur-val').textContent = `${d.blur} px`;
+function teChanged() {
+  $('te-save').disabled = JSON.stringify(teDraft) === teStart;
+  previewTheme = { ...teDraft };
+  paintTePreview();
+  applyLook();
 }
-async function teUseFile(file) {
+/** Mały podgląd launchera na górze edytora (kafelek, przycisk Graj, pole, suwak, tło). */
+function paintTePreview() {
+  const box = $('te-preview-box');
+  window.MelinaTheme.apply(teDraft.colors, box);
+  box.classList.toggle('grad', !!teDraft.fx.gradient);
+  box.style.setProperty('--tp-grad', `linear-gradient(${teDraft.fx.angle}deg, ${teDraft.colors.accent}, ${teDraft.colors.second})`);
+  box.style.setProperty('--tp-glow', teDraft.fx.glow ? `0 0 ${Math.round(6 + teDraft.fx.glow * 0.3)}px ${rgbaOf(teDraft.fx.glowColor || teDraft.colors.accent, 0.6)}` : 'none');
+  box.style.setProperty('--tp-card', rgbaOf(teDraft.colors.card, (1 - teDraft.cardAlpha / 100).toFixed(2)));
+  const bg = $('tp-bg');
+  bg.style.backgroundColor = teDraft.colors.bg;
+  bg.style.filter = teDraft.blur ? `blur(${Math.round(teDraft.blur / 3)}px)` : '';
+  bg.style.setProperty('--tp-dim', String(teDraft.dim / 100));
+  themeImageUrl(teDraft.image).then((u) => { bg.style.backgroundImage = u ? `url("${u}")` : ''; });
+}
+
+// elementy edytora
+function teSlider({ value, min, max, step = 1, onInput, label }) {
+  const r = el('input', { type: 'range', min, max, step, value, className: 'te-range', 'aria-label': label });
+  r.oninput = () => onInput(Number(r.value));
+  return r;
+}
+/** Rząd z kolorem: próbka (klik otwiera pełną paletę) · suwak · HEX albo wartość. */
+function teColorRow(label, get, set, { slider = 'light', sliderLabel, hex = true } = {}) {
+  const picker = el('input', { type: 'color', className: 'te-picker', value: get(), 'aria-label': label });
+  const sw = el('button', { type: 'button', className: 'te-swatch', 'aria-label': `${label} – paleta` }, el('i'));
+  const paintSw = () => { sw.firstChild.style.background = get(); };
+  sw.onclick = () => picker.click();
+  const hexIn = el('input', { className: 'te-hex', value: get(), maxLength: 7, 'aria-label': `${label} (HEX)` });
+  let rng;
+  if (slider === 'light') {
+    rng = teSlider({ value: Math.round(hexHsl(get())[2] * 100), min: 4, max: 96, label: sliderLabel || `${label} – jasność`, onInput: (v) => { const [hh, ss] = hexHsl(get()); set(hslHex(hh, ss, v / 100)); sync(false); } });
+  } else rng = slider;
+  const sync = (light = true) => { picker.value = get(); hexIn.value = get(); paintSw(); if (light && slider === 'light') rng.value = Math.round(hexHsl(get())[2] * 100); teChanged(); };
+  picker.oninput = () => { set(picker.value); sync(); };
+  hexIn.oninput = () => { const v = hexIn.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) { set(v.toLowerCase()); picker.value = v; paintSw(); if (slider === 'light') rng.value = Math.round(hexHsl(v)[2] * 100); teChanged(); } };
+  paintSw();
+  return el('div', { className: 'te-row' }, el('span', { className: 'te-label', textContent: label }),
+    el('div', { className: 'te-ctl' }, sw, picker, rng, hex ? hexIn : el('b', { className: 'te-val' })));
+}
+function teValRow(label, { value, min, max, unit = '%', onInput }) {
+  const val = el('b', { className: 'te-val', textContent: `${value}${unit}` });
+  const r = teSlider({ value, min, max, label, onInput: (v) => { val.textContent = `${v}${unit}`; onInput(v); teChanged(); } });
+  return el('div', { className: 'te-row' }, el('span', { className: 'te-label', textContent: label }), el('div', { className: 'te-ctl' }, r, val));
+}
+function teToggle(label, on, onChange) {
+  const b = el('input', { type: 'checkbox', className: 'switch', checked: on, 'aria-label': label });
+  b.onchange = () => { onChange(b.checked); teChanged(); };
+  return el('label', { className: 'te-row te-inline' }, el('span', { className: 'te-label', textContent: label }), b);
+}
+function teUseFile(file) {
   $('te-error').textContent = '';
   if (!file) return;
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { $('te-error').textContent = 'Wybierz obrazek PNG, JPG albo WEBP.'; return; }
   if (file.size > 10 * 1024 * 1024) { $('te-error').textContent = 'Obrazek jest za duży – maksymalnie 10 MB.'; return; }
-  try {
-    const r = await L.themeSaveImage(new Uint8Array(await file.arrayBuffer()));
+  file.arrayBuffer().then((buf) => L.themeSaveImage(new Uint8Array(buf))).then((r) => {
     teDraft.image = r.file;
     renderThemeEditor();
-    teLive();
-  } catch (e) { $('te-error').textContent = cleanErr(e); }
+    teChanged();
+  }).catch((e) => { $('te-error').textContent = cleanErr(e); });
 }
-$('te-pick').onclick = () => $('te-file').click();
-$('te-file').onchange = () => { teUseFile($('te-file').files[0]); $('te-file').value = ''; };
-$('te-noimage').onclick = () => { teDraft.image = null; renderThemeEditor(); teLive(); };
-$('te-drop').addEventListener('dragover', (e) => { e.preventDefault(); $('te-drop').classList.add('over'); });
-$('te-drop').addEventListener('dragleave', () => $('te-drop').classList.remove('over'));
-$('te-drop').addEventListener('drop', (e) => { e.preventDefault(); $('te-drop').classList.remove('over'); teUseFile(e.dataTransfer.files[0]); });
-$('te-dim').oninput = () => { teDraft.dim = Number($('te-dim').value); $('te-dim-val').textContent = `${teDraft.dim}%`; teLive(); };
-$('te-blur').oninput = () => { teDraft.blur = Number($('te-blur').value); $('te-blur-val').textContent = `${teDraft.blur} px`; teLive(); };
+
+function renderThemeEditor() {
+  const d = teDraft;
+  for (const b of document.querySelectorAll('.te-tabs button')) b.classList.toggle('active', b.dataset.tab === teTab);
+  const body = $('te-body');
+  const C = d.colors;
+  let rows = [];
+  if (teTab === 'palette') {
+    rows = [
+      teColorRow('Kolor wiodący (Primary)', () => C.accent, (v) => { C.accent = v; }),
+      teColorRow('Kolor dodatkowy', () => C.second, (v) => { C.second = v; }),
+      el('p', { className: 'hint', textContent: 'Odcienie przycisków, najechania i kolor tekstu launcher dobiera sam do jasności kolorów.' }),
+    ];
+  } else if (teTab === 'bg') {
+    const dimVal = el('b', { className: 'te-val', textContent: `${d.dim}%` });
+    const dimR = teSlider({ value: d.dim, min: 0, max: 80, label: 'Przyciemnienie tła', onInput: (v) => { d.dim = v; dimVal.textContent = `${v}%`; teChanged(); } });
+    const alphaVal = el('b', { className: 'te-val', textContent: `${d.cardAlpha}%` });
+    const alphaR = teSlider({ value: d.cardAlpha, min: 0, max: 90, label: 'Przezroczystość kart', onInput: (v) => { d.cardAlpha = v; alphaVal.textContent = `${v}%`; teChanged(); } });
+    const mainRow = teColorRow('Tło ciemniejsze (Główne)', () => C.bg, (v) => { C.bg = v; }, { slider: dimR });
+    mainRow.querySelector('.te-ctl').append(dimVal);
+    const cardRow = teColorRow('Tło karty (Przezroczyste)', () => C.card, (v) => { C.card = v; }, { slider: alphaR, hex: false });
+    cardRow.querySelector('.te-val').replaceWith(alphaVal);
+    const prev = el('div', { className: 'te-drop' }, el('span', { className: 'muted', textContent: 'Bez obrazka – sam kolor tła' }));
+    themeImageUrl(d.image).then((u) => { if (u) prev.replaceChildren(el('img', { src: u, alt: '' })); });
+    prev.addEventListener('dragover', (e) => { e.preventDefault(); prev.classList.add('over'); });
+    prev.addEventListener('dragleave', () => prev.classList.remove('over'));
+    prev.addEventListener('drop', (e) => { e.preventDefault(); prev.classList.remove('over'); teUseFile(e.dataTransfer.files[0]); });
+    const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', className: 'hidden' });
+    file.onchange = () => { teUseFile(file.files[0]); file.value = ''; };
+    const pickB = el('button', { type: 'button', textContent: 'Zmień obrazek…' });
+    pickB.onclick = () => file.click();
+    const noB = el('button', { type: 'button', className: 'ghost-sm', textContent: 'Usuń obrazek' });
+    noB.onclick = () => { d.image = null; renderThemeEditor(); teChanged(); };
+    const gal = el('div', { className: 'te-gallery' }, ...PRESETS().map((p) => {
+      const g = el('button', { type: 'button', className: `te-gal${d.image === `preset:${p.id}` ? ' active' : ''}`, title: p.name, 'aria-label': `Tło: ${p.name}` });
+      g.style.backgroundImage = `url("${p.bg}")`;
+      g.onclick = () => { d.image = `preset:${p.id}`; renderThemeEditor(); teChanged(); };
+      return g;
+    }));
+    rows = [
+      mainRow, cardRow,
+      teValRow('Winieta', { value: d.vignette, min: 0, max: 100, onInput: (v) => { d.vignette = v; } }),
+      el('h3', { textContent: 'Obrazek tła' }), prev,
+      el('div', { className: 'row te-bg-btns' }, pickB, noB, file),
+      el('p', { className: 'hint', textContent: 'PNG, JPG lub WEBP, do 10 MB. Możesz też przeciągnąć plik na podgląd.' }),
+      el('span', { className: 'te-label', textContent: 'Wybierz z gotowych' }), gal,
+      teValRow('Przyciemnienie', { value: d.dim, min: 0, max: 80, onInput: (v) => { d.dim = v; dimR.value = v; dimVal.textContent = `${v}%`; } }),
+      teValRow('Rozmycie', { value: d.blur, min: 0, max: 20, unit: ' px', onInput: (v) => { d.blur = v; } }),
+    ];
+  } else if (teTab === 'fx') {
+    const F = d.fx;
+    const glowRow = teColorRow('Cień glow', () => F.glowColor || C.accent, (v) => { F.glowColor = v; }, { slider: null, hex: false });
+    const glowVal = el('b', { className: 'te-val', textContent: `${F.glow}%` });
+    glowRow.querySelector('.te-ctl').replaceChildren(...[...glowRow.querySelector('.te-ctl').children].slice(0, 2),
+      teSlider({ value: F.glow, min: 0, max: 100, label: 'Natężenie poświaty', onInput: (v) => { F.glow = v; glowVal.textContent = `${v}%`; teChanged(); } }), glowVal);
+    const anim = el('select', { 'aria-label': 'Animacja' }, ...[['none', 'Brak'], ['flow', 'Płynne tło'], ['pulse', 'Pulsowanie przycisku Graj'], ['drift', 'Powolne przybliżanie tła']].map(([v, l]) => el('option', { value: v, textContent: l })));
+    anim.value = F.anim;
+    anim.onchange = () => { F.anim = anim.value; teChanged(); };
+    const emo = (k, label) => { const i = el('input', { className: 'te-emoji', value: F.emoji[k], maxLength: 4, placeholder: '🌸', 'aria-label': label }); i.oninput = () => { F.emoji[k] = Array.from(i.value).slice(0, 2).join(''); teChanged(); }; return i; };
+    rows = [
+      teToggle('Gradient główny', F.gradient, (v) => { F.gradient = v; }),
+      teValRow('Kąt gradientu', { value: F.angle, min: 0, max: 360, unit: '°', onInput: (v) => { F.angle = v; } }),
+      glowRow,
+      teValRow('Cień karty', { value: F.shadow, min: 0, max: 100, onInput: (v) => { F.shadow = v; } }),
+      el('div', { className: 'te-row' }, el('span', { className: 'te-label', textContent: 'Animacja' }), anim),
+      el('h3', { textContent: 'Latające emoji' }),
+      el('div', { className: 'row te-emojis' }, emo('a', 'Emoji 1'), emo('b', 'Emoji 2')),
+      teValRow('Ilość', { value: F.emoji.count, min: 0, max: 40, unit: '', onInput: (v) => { F.emoji.count = v; } }),
+      teValRow('Prędkość', { value: F.emoji.speed, min: 1, max: 10, unit: '', onInput: (v) => { F.emoji.speed = v; } }),
+      el('p', { className: 'hint', textContent: animOn ? 'Animacje i emoji wyłączają się razem z ustawieniem „Animacje” w ustawieniach launchera.' : 'Animacje launchera są wyłączone w ustawieniach – animacje motywu i emoji nie będą widoczne.' }),
+    ];
+  } else {
+    const name = el('input', { value: d.name || '', maxLength: 40, placeholder: 'Mój motyw', 'aria-label': 'Nazwa motywu' });
+    name.oninput = () => { d.name = name.value; teChanged(); };
+    rows = [el('label', { className: 'field' }, el('span', { textContent: 'Nazwa motywu' }), name)];
+  }
+  body.replaceChildren(...rows);
+  paintTePreview();
+  $('te-save').disabled = JSON.stringify(teDraft) === teStart;
+}
+for (const b of document.querySelectorAll('.te-tabs button')) b.onclick = () => { teTab = b.dataset.tab; renderThemeEditor(); };
 $('te-close').onclick = closeThemeEditor;
-$('te-cancel').onclick = closeThemeEditor;
-$('te-reset').onclick = () => {
-  const p = PRESETS()[0];
-  teDraft.colors = { ...((lastAppearance && lastAppearance.colors) || p.colors) };
-  teDraft.image = null; teDraft.dim = 30; teDraft.blur = 0;
-  renderThemeEditor();
-  teLive();
-};
+$('te-scrim').addEventListener('mousedown', closeThemeEditor);
 $('te-save').onclick = async () => {
-  const name = $('te-name').value.trim() || 'Mój motyw';
-  const t = { ...teDraft, name, id: teEditing || `c${Date.now().toString(36)}` };
   if (!teEditing && customThemes.length >= 10) { $('te-error').textContent = 'Masz już 10 własnych motywów – usuń któryś, żeby dodać nowy.'; return; }
+  const name = (teDraft.name || '').trim() || 'Mój motyw';
+  const t = { ...teDraft, name, id: teEditing || `c${Date.now().toString(36)}` };
   customThemes = teEditing ? customThemes.map((c) => (c.id === teEditing ? t : c)) : [...customThemes, t];
   themeSel = `custom:${t.id}`;
   $('theme-editor').classList.remove('open');
   $('theme-editor').setAttribute('aria-hidden', 'true');
+  $('te-scrim').classList.remove('open');
   previewTheme = null;
   teDraft = null;
   await saveTheme({ customThemes, theme: themeSel });
   renderThemes();
   applyLook();
 };
-$('theme-current').onclick = () => { $('theme-list').classList.toggle('hidden'); renderThemes(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeThemeEditor()) e.stopImmediatePropagation(); }, true);
 L.getSettings().then(({ settings: s }) => {
   themeSel = s.theme || 'server';
@@ -431,7 +603,7 @@ function newsTime(d) {
 const plainText = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^- /gm, '• ');
 function dateRow(n, big = false) {
   const row = el('div', { className: big ? 'ev-meta' : 'nw-meta' });
-  if (n.date) { const d = el('span', { className: 'ev-date' }); d.innerHTML = CAL_SVG; d.append(el('span', { textContent: n.date })); row.append(d); }
+  if (n.date) { const d = el('span', { className: 'ev-date' }); if (big) d.innerHTML = CAL_SVG; d.append(el('span', { textContent: n.date })); row.append(d); }
   if (n.tag) row.append(el('span', { className: 'ev-tag', textContent: n.tag }));
   return row;
 }
@@ -540,6 +712,7 @@ function renderAccounts(state) {
   accountsState = state;
   const a = state.active;
   updatePlayButton();
+  showRemembered(state.remembered);
   if (!a) { openAddAccount(true); return; }
   closeAddAccount();
   $('rail-head').style.backgroundImage = `url("${headUrl(a.name)}")`;
@@ -556,31 +729,62 @@ function openAddAccount(required = false) {
   ov.classList.remove('hidden');
   loginView('login', true);
 }
-/** Przełączanie widoków okna logowania (z krótkim przejściem). */
+/** Zapamiętane konto po wylogowaniu: główka + nick nad polem nicku, X zapomina konto. */
+function showRemembered(r) {
+  const on = !!r;
+  $('login-remembered').classList.toggle('hidden', !on);
+  $('rem-divider').classList.toggle('hidden', !on);
+  if (!on) return;
+  $('rem-name').textContent = r.name;
+  $('rem-img').style.backgroundImage = `url("${headUrl(r.name)}")`;
+  $('rem-pick').onclick = async () => {
+    if (r.type === 'microsoft') { try { renderAccounts(await L.selectAccount(r.id)); } catch (e) { $('login-error').textContent = cleanErr(e); } return; }
+    $('nick').value = r.name;
+    $('login-pass').focus();
+  };
+  $('rem-x').onclick = async () => {
+    const st = await L.removeAccount(r.id);
+    if ($('nick').value === r.name) $('nick').value = '';
+    showRemembered(null);
+    accountsState = st;
+  };
+}
+/** Przełączanie widoków okna logowania (z krótkim przejściem). Reset hasła to osobny kafelek nad rozmytym oknem logowania. */
 function loginView(v, instant = false) {
-  const ids = { login: 'lv-login', forgot: 'lv-forgot', register: 'lv-register' };
-  for (const [k, id] of Object.entries(ids)) {
+  const forgot = v === 'forgot';
+  const layer = $('forgot-layer');
+  layer.classList.toggle('hidden', !forgot);
+  if (forgot && !instant) { layer.classList.remove('fl-in'); void layer.offsetWidth; layer.classList.add('fl-in'); }
+  const base = forgot ? (layerBase || 'login') : v;
+  if (!forgot) layerBase = v;
+  for (const [k, id] of Object.entries({ login: 'lv-login', register: 'lv-register' })) {
     const f = $(id);
-    const on = k === v;
+    const on = k === base;
+    const was = !f.classList.contains('hidden');
     f.classList.toggle('hidden', !on);
-    if (on && !instant) { f.classList.remove('lv-in'); void f.offsetWidth; f.classList.add('lv-in'); }
+    if (on && !was && !instant) { f.classList.remove('lv-in'); void f.offsetWidth; f.classList.add('lv-in'); }
   }
   const focus = { login: $('nick').value ? 'login-pass' : 'nick', forgot: 'forgot-who', register: 'reg-nick' }[v];
   setTimeout(() => $(focus).focus(), 30);
 }
-$('go-forgot').onclick = (e) => { e.preventDefault(); $('forgot-who').value = $('nick').value; $('forgot-ok').classList.add('hidden'); $('forgot-error').textContent = ''; loginView('forgot'); };
+let layerBase = 'login';
+const syncForgotBtn = () => { $('btn-forgot').disabled = !$('forgot-who').value.trim(); };
+$('forgot-who').addEventListener('input', syncForgotBtn);
+$('go-forgot').onclick = (e) => { e.preventDefault(); $('forgot-who').value = $('nick').value; syncForgotBtn(); $('forgot-ok').classList.add('hidden'); $('forgot-error').textContent = ''; loginView('forgot'); };
 $('go-register').onclick = (e) => { e.preventDefault(); $('reg-error').textContent = ''; loginView('register'); };
-for (const id of ['go-login', 'forgot-back', 'forgot-back2', 'register-back']) $(id).onclick = (e) => { e.preventDefault(); $('login-error').textContent = ''; loginView('login'); };
-// oko w polach hasła
+for (const id of ['go-login', 'register-back']) $(id).onclick = (e) => { e.preventDefault(); $('login-error').textContent = ''; loginView('login'); };
+$('forgot-back').onclick = (e) => { e.preventDefault(); loginView(layerBase || 'login'); };
+$('forgot-layer').addEventListener('mousedown', (e) => { if (e.target === $('forgot-layer')) loginView(layerBase || 'login'); });
+// oko w polach hasła (bez zabierania fokusu z pola – inaczej obramówka migała)
 for (const b of document.querySelectorAll('.pw .eye')) {
+  b.addEventListener('mousedown', (e) => e.preventDefault());
   b.onclick = () => {
-    const inp = b.previousElementSibling;
+    const inp = b.parentElement.querySelector('input');
     const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
     b.classList.toggle('on', show);
     b.title = show ? 'Ukryj hasło' : 'Pokaż hasło';
     b.setAttribute('aria-label', b.title);
-    inp.focus();
   };
 }
 /** Przycisk w trakcie zapytania: zablokowany i z kręciołkiem. */
@@ -951,15 +1155,26 @@ $('btn-update-later').onclick = async () => {
 $('btn-update-install').onclick = async () => {
   try { await L.installUpdate(); } catch (e) { addLog('BŁĄD: ' + cleanErr(e)); }
 };
-$('btn-check-update').onclick = () => L.checkUpdate();
 $('btn-update-show').onclick = () => L.showUpdateFile();
 
 // ---------- ustawienia ----------
-let pendingDir = null;
 
 function updateRamLabels() {
-  const max = Number($('ram-max').value);
-  $('ram-max-val').textContent = `${max} GB`;
+  const r = $('ram-max');
+  const max = Number(r.value);
+  $('ram-max-val').textContent = `${String(max).replace('.', ',')} GB`;
+  $('ram-min-lbl').textContent = `${String(r.min).replace('.', ',')} GB`;
+  $('ram-max-lbl').textContent = `${String(Math.floor(Number(r.max) * 2) / 2).replace('.', ',')} GB`;
+  const pct = ((max - Number(r.min)) / (Number(r.max) - Number(r.min) || 1)) * 100;
+  r.style.setProperty('--pct', `${pct}%`);
+}
+
+/** Komunikat wysuwany z prawego górnego rogu. */
+function toast(text, kind = 'ok') {
+  const t = el('div', { className: `toast ${kind}`, textContent: text });
+  $('toasts').append(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 350); }, 2400);
 }
 
 function fmtBytes(n) {
@@ -1023,7 +1238,7 @@ async function loadPlayers() {
     if (lastPlayers && JSON.stringify(lastPlayers) === JSON.stringify(r)) return; // nic się nie zmieniło – nic nie przerysowujemy
     lastPlayers = r;
     if (!r.online) {
-      box.replaceChildren(el('p', { className: 'hint', textContent: `Serwer jest offline${r.error ? ` (${r.error})` : ''}.` }));
+      box.replaceChildren(el('p', { className: 'hint', textContent: r.error ? `(${r.error})` : 'Serwer jest offline.' }));
       $('players-note').textContent = '';
       return;
     }
@@ -1068,7 +1283,6 @@ async function openSettings() {
   const { settings: s, system } = await L.getSettings();
   $('ram-max').max = system.maxAllowedRamGB;
   $('ram-max').value = s.maxRamGB;
-  $('ram-hint').textContent = `Twój komputer ma ${system.totalRamGB} GB RAM.`;
   updateRamLabels();
   winSize = { width: s.width, height: s.height };
   setDisplayMode(!!s.fullscreen);
@@ -1081,7 +1295,9 @@ async function openSettings() {
   $('discord-rpc-button').checked = !!s.discordRpcButton;
   $('discord-rpc-button').disabled = !$('discord-rpc').checked;
   $('settings-error').textContent = '';
-  hideDirChange();
+  defaultDir = (await L.getSettings()).defaultGameDir;
+  $('btn-dir-default').classList.toggle('hidden', !defaultDir || s.gameDir === defaultDir);
+  loadAccountEmail();
   settingsSnapshot = JSON.stringify(collectSettings());
 }
 
@@ -1107,41 +1323,64 @@ function setDisplayMode(full) {
 }
 for (const b of $('display-mode').children) b.onclick = () => setDisplayMode(b.dataset.mode === 'fullscreen');
 
-function hideDirChange() {
-  pendingDir = null;
-  $('dir-change').classList.add('hidden');
+let defaultDir = null;
+let dirBusy = false;
+/** Zmiana folderu gry: od razu przenosi pliki (pasek postępu), bez dodatkowego potwierdzenia. */
+async function moveGameDir(dir) {
+  if (!dir || dir === $('game-dir').value || dirBusy) return;
+  $('settings-error').textContent = '';
+  dirBusy = true;
+  for (const id of ['btn-pick', 'btn-dir-default']) $(id).disabled = true;
+  $('dir-pct').textContent = '0%';
+  $('dir-bar').style.width = '0%';
+  $('dir-progress').classList.remove('hidden');
+  try {
+    const s = await L.changeGameDir(dir, true);
+    $('game-dir').value = s.gameDir;
+    $('btn-dir-default').classList.toggle('hidden', s.gameDir === defaultDir);
+    addLog(`Folder gry: ${s.gameDir}`);
+    toast('Przenoszenie zakończone sukcesem');
+  } catch (e) {
+    $('settings-error').textContent = cleanErr(e);
+  } finally {
+    dirBusy = false;
+    for (const id of ['btn-pick', 'btn-dir-default']) $(id).disabled = false;
+    setTimeout(() => $('dir-progress').classList.add('hidden'), 400);
+  }
 }
-function showDirChange(dir) {
-  if (!dir || dir === $('game-dir').value) return;
-  pendingDir = dir;
-  $('new-dir').textContent = dir;
-  $('dir-change').classList.remove('hidden');
-}
+L.on('dir:progress', (pct) => { $('dir-pct').textContent = `${pct}%`; $('dir-bar').style.width = `${pct}%`; });
 
 $('discord-rpc').onchange = () => { $('discord-rpc-button').disabled = !$('discord-rpc').checked; };
 
 $('ram-max').oninput = updateRamLabels;
 $('btn-folder').onclick = (e) => { e.preventDefault(); L.openFolder(); };
+$('btn-pick').onclick = async () => moveGameDir(await L.pickFolder());
+$('btn-dir-default').onclick = () => moveGameDir(defaultDir);
 
-$('btn-pick').onclick = async () => showDirChange(await L.pickFolder());
-$('btn-dir-default').onclick = async (e) => {
-  e.preventDefault();
-  const { defaultGameDir } = await L.getSettings();
-  showDirChange(defaultGameDir);
-};
-$('btn-dir-cancel').onclick = hideDirChange;
-$('btn-dir-apply').onclick = async () => {
-  $('settings-error').textContent = '';
-  $('btn-dir-apply').disabled = true;
+// e-mail konta serwera
+async function loadAccountEmail() {
+  $('acc-email-msg').textContent = '';
+  $('acc-email').value = '';
+  $('btn-email').disabled = true;
+  let email = null;
+  try { email = await L.myEmail(); } catch (e) { $('acc-email-cur').textContent = cleanErr(e); }
+  const ok = email !== null && email !== undefined;
+  $('acc-email-box').classList.toggle('hidden', !ok && !$('acc-email-cur').textContent);
+  $('acc-email-na').classList.toggle('hidden', ok);
+  if (ok) $('acc-email-cur').textContent = `Obecny: ${email}`;
+}
+$('acc-email').oninput = () => { $('btn-email').disabled = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($('acc-email').value.trim()); };
+$('btn-email').onclick = async () => {
+  $('btn-email').disabled = true;
+  $('acc-email-msg').textContent = '';
   try {
-    const s = await L.changeGameDir(pendingDir, $('move-files').checked);
-    $('game-dir').value = s.gameDir;
-    addLog(`Folder gry: ${s.gameDir}`);
-    hideDirChange();
+    const e = await L.changeEmail($('acc-email').value.trim());
+    $('acc-email-cur').textContent = `Obecny: ${e}`;
+    $('acc-email').value = '';
+    toast('Zmieniono e-mail');
   } catch (e) {
-    $('settings-error').textContent = cleanErr(e);
-  } finally {
-    $('btn-dir-apply').disabled = false;
+    $('acc-email-msg').textContent = cleanErr(e);
+    $('btn-email').disabled = false;
   }
 };
 
@@ -1164,10 +1403,8 @@ async function autoSave() {
     settingsSnapshot = snap;
     animOn = c.uiAnim !== false; document.body.classList.toggle('no-anim', !animOn);
     refreshRam();
-    const t = $('settings-saved');
-    t.classList.add('show');
     clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => t.classList.remove('show'), 1400);
+    savedTimer = setTimeout(() => toast('Zapisano ustawienia'), 250);
   } catch (e) {
     $('settings-error').textContent = cleanErr(e);
   }
@@ -1175,7 +1412,7 @@ async function autoSave() {
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(autoSave, 350); }
 for (const ev of ['input', 'change']) {
   $('settings').addEventListener(ev, (e) => {
-    if (e.target.closest && e.target.closest('#dir-change, #game-dir')) return; // folder: tylko przyciskiem „Zastosuj”
+    if (e.target.closest && e.target.closest('#game-dir, #acc-email-box, .theme-card')) return; // folder, e-mail i motywy zapisują się osobno
     scheduleSave();
   });
 }
@@ -1452,7 +1689,7 @@ async function searchMyMods(more = false, { quiet = false } = {}) {
   $('mymods-msg').textContent = '';
   st.q = q;
   resultsTitle(q);
-  const sort = q && $('mymods-sort').dataset.touched !== '1' ? 'relevance' : $('mymods-sort').value;
+  const sort = q ? 'relevance' : 'downloads';
   const key = `${q}|${mm.cat}|${sort}`;
   if (!more) {
     mm.offset = 0;
@@ -1488,9 +1725,6 @@ function setMmKind(kind) {
   const st = mmState(kind);
   mm.cat = st.cat;
   for (const b of $('mymods-tabs').querySelectorAll('button')) b.classList.toggle('active', b.dataset.kind === kind);
-  $('mymods-hint').textContent = MM_TEXT[kind].hint;
-  $('mymods-hint').classList.remove('open');
-  $('mymods-hint-more').textContent = 'więcej';
   const installed = kind === 'installed';
   $('mymods-dialog').classList.toggle('mm-installed', installed);
   for (const e of document.querySelectorAll('.mm-browse')) e.classList.toggle('hidden', installed);
@@ -1517,15 +1751,10 @@ function setMmKind(kind) {
     if (Date.now() - st.at > 3 * 60 * 1000) searchMyMods(false, { quiet: true });
   } else searchMyMods();
 }
-$('mymods-hint-more').onclick = () => {
-  const open = $('mymods-hint').classList.toggle('open');
-  $('mymods-hint-more').textContent = open ? 'mniej' : 'więcej';
-};
 $('mymods-installed-q').addEventListener('input', () => renderInstalled($('mymods-list')));
 for (const b of $('mymods-tabs').querySelectorAll('button')) b.onclick = () => setMmKind(b.dataset.kind);
 $('btn-mymods-search').onclick = () => searchMyMods();
 $('mymods-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMyMods(); });
-$('mymods-sort').addEventListener('change', () => { $('mymods-sort').dataset.touched = '1'; searchMyMods(); });
 $('btn-mymods-more').onclick = () => searchMyMods(true);
 $('btn-mymods-file').onclick = (e) => { e.preventDefault(); addMyModFiles(null); };
 const drop = $('mymods-drop');
@@ -1572,6 +1801,8 @@ for (const [id, close] of Object.entries(OVERLAY_CLOSE)) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (!$('forgot-layer').classList.contains('hidden')) { e.preventDefault(); loginView(layerBase || 'login'); return; }
+  if (!$('lv-register').classList.contains('hidden') && !$('add-account').classList.contains('hidden')) { e.preventDefault(); loginView('login'); return; }
   const open = Object.keys(OVERLAY_CLOSE).map((id) => $(id)).filter((o) => o && !o.classList.contains('hidden'));
   const top = open[open.length - 1];
   if (top) { e.preventDefault(); OVERLAY_CLOSE[top.id](); }
@@ -1651,7 +1882,7 @@ function renderChangelog() {
     return;
   }
   list.replaceChildren(...entries.map((e) => el('article', { className: 'cl-card' },
-    el('div', { className: 'cl-card-head' }, el('h4', { textContent: e.title || '' }), e.date ? el('span', { className: 'cl-date', textContent: e.date }) : ''),
+    el('div', { className: 'cl-card-head' }, el('h4', { textContent: e.title || '' }), e.date ? el('span', { className: 'cl-date', innerHTML: '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' }, el('span', { textContent: e.date })) : ''),
     e.items && e.items.length ? el('ul', {}, ...e.items.map((t) => el('li', { textContent: t }))) : '',
     e.text ? el('p', { textContent: e.text }) : '')));
   list.scrollTop = 0;

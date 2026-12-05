@@ -10,7 +10,7 @@
   <script src="theme-boot.js"></script>
 </head>
 <body>
-  <div id="bg-layer"></div><div id="bg-dim"></div>
+  <div id="bg-layer"></div><div id="bg-layer-next"></div><div id="bg-dim"></div><div id="bg-vignette"></div><div id="fx-emoji" aria-hidden="true"></div><div id="toasts" class="toasts" role="status" aria-live="polite"></div>
   <div class="drag-strip"></div>
   <div class="brand"><img id="brand-icon" src="app-icon.png" alt=""><span id="brand-name">MelinaSMP Launcher</span></div>
   <div class="win-ctrl">
@@ -30,7 +30,7 @@
   </div>
   <div class="app">
     <nav class="rail" aria-label="Menu">
-      <button id="btn-skin" class="rail-avatar" data-page="skin" aria-label="Skin i peleryna"><span id="rail-head" class="rail-head"></span><span id="rail-status" class="rail-status"></span></button>
+      <button id="btn-skin" class="rail-avatar" data-page="skin" aria-label="Skin i peleryna"><span id="rail-head" class="rail-head"></span></button>
       <span class="rail-sep"></span>
       <button id="nav-home" class="rail-btn" data-page="home" data-tip="Graj" aria-label="Graj"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1.6 1.6 0 0 0 2.45 1.36l10.1-6.4a1.6 1.6 0 0 0 0-2.72l-10.1-6.4A1.6 1.6 0 0 0 8 5.6z" transform="translate(-1.2 0)"/></svg></button>
       <button id="btn-players" class="rail-btn" data-page="players" data-tip="Gracze" aria-label="Gracze"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.6" r="3.3"/><circle cx="5.4" cy="9.4" r="2.5"/><circle cx="18.6" cy="9.4" r="2.5"/><path d="M6.4 19.2a5.6 5.6 0 0 1 11.2 0 .8.8 0 0 1-.8.8H7.2a.8.8 0 0 1-.8-.8z"/><path d="M5.2 13.3c.6 0 1.2.1 1.8.4a7.1 7.1 0 0 0-2 5.3H1.8a.8.8 0 0 1-.8-.8v-.4a4.6 4.6 0 0 1 4.2-4.5z"/><path d="M18.8 13.3a4.6 4.6 0 0 1 4.2 4.5v.4a.8.8 0 0 1-.8.8H19a7.1 7.1 0 0 0-2-5.3c.6-.3 1.2-.4 1.8-.4z"/></svg><span id="players-badge" class="rail-badge"></span></button>
@@ -97,7 +97,7 @@
           <div id="pb-status" class="pb-stat" title="Status serwera"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 3h15A2 2 0 0 1 21.5 5v4a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1.5 3.75a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0zM11 6.2v1.6h6.5V6.2zM4.5 13h15a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zm1.5 3.75a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0zM11 16.2v1.6h6.5v-1.6z"/></svg><b id="status-text">…</b></div>
         </div>
       </div>
-      <div id="log-wrap" class="log-wrap hidden">
+      <div id="log-wrap" class="log-wrap">
         <div class="log-head"><span>Log</span><button id="btn-log-close" class="tb-btn" aria-label="Zamknij log" title="Zamknij log">✕</button></div>
         <pre id="log"></pre>
       </div>
@@ -117,19 +117,9 @@
               <button data-kind="resourcepack">Paczki tekstur</button>
               <button data-kind="installed">Zainstalowane</button>
             </div>
-            <div class="mm-hint-row">
-              <p id="mymods-hint" class="mm-hint"></p>
-              <button id="mymods-hint-more" class="link-btn">więcej</button>
-            </div>
           </div>
           <div class="mm-body">
             <aside class="mm-side mm-browse">
-              <div class="mm-side-label">Sortuj</div>
-              <select id="mymods-sort" title="Sortowanie">
-                <option value="downloads">Najpopularniejsze</option>
-                <option value="newest">Najnowsze</option>
-                <option value="updated">Ostatnio zaktualizowane</option>
-              </select>
               <div class="mm-side-label">Kategorie</div>
               <div id="mymods-cats" class="mm-cats"></div>
               <div id="mymods-drop" class="mymods-drop">Przeciągnij tutaj plik <b>.jar</b> lub <b>.zip</b><br>albo <a href="#" id="btn-mymods-file">wybierz z dysku</a></div>
@@ -226,87 +216,102 @@
               <div><h2 id="theme-title">Motywy launchera</h2><p>Wszystkie motywy są dostępne dla każdego gracza</p></div>
             </div>
             <div class="theme-body">
-              <button type="button" id="theme-current" class="theme-row current" aria-expanded="false" aria-controls="theme-list"></button>
-              <div id="theme-list" class="theme-list hidden" role="listbox" aria-label="Motywy"></div>
+              <div id="theme-grid" class="theme-grid" role="radiogroup" aria-label="Motywy"></div>
               <p id="theme-msg" class="hint hidden"></p>
             </div>
           </section>
 
-          <h3>Alokacja RAM</h3>
-          <label class="field">
-            <span>Dla gry: <b id="ram-max-val"></b></span>
-            <input type="range" id="ram-max" min="2" step="0.5">
-          </label>
-          <p class="hint" id="ram-hint"></p>
+          <div class="set-grid">
+            <section class="card set-card" aria-labelledby="set-game">
+              <h2 id="set-game" class="set-title"><span class="set-ico"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>Ustawienia gry</h2>
+              <div class="set-item">
+                <span class="setting-name">Tryb wyświetlania</span>
+                <div id="display-mode" class="seg">
+                  <button type="button" data-mode="window">Okno</button>
+                  <button type="button" data-mode="fullscreen">Pełny ekran</button>
+                </div>
+                <input type="checkbox" id="fullscreen" class="hidden">
+              </div>
+              <div class="set-item">
+                <span class="setting-name">Pamięć RAM <b id="ram-max-val" class="ram-val"></b></span>
+                <input type="range" id="ram-max" class="ram-range" min="2" step="0.5" aria-label="Pamięć RAM dla gry">
+                <div class="ram-ends"><span id="ram-min-lbl"></span><span id="ram-max-lbl"></span></div>
+              </div>
+              <div class="set-item">
+                <span class="setting-name">Po uruchomieniu gry</span>
+                <select id="after-launch">
+                  <option value="minimize">Zminimalizuj launcher</option>
+                  <option value="keep">Zostaw launcher otwarty</option>
+                </select>
+              </div>
+            </section>
 
-          <h3>Tryb wyświetlania gry</h3>
-          <div id="display-mode" class="seg">
-            <button type="button" data-mode="window">Okno</button>
-            <button type="button" data-mode="fullscreen">Pełny ekran</button>
+            <section class="card set-card" aria-labelledby="set-account">
+              <h2 id="set-account" class="set-title"><span class="set-ico"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Ustawienia konta</h2>
+              <div id="acc-email-box" class="set-item">
+                <span class="setting-name">Adres e-mail</span>
+                <p id="acc-email-cur" class="hint"></p>
+                <input type="email" id="acc-email" placeholder="Nowy e-mail" autocomplete="email" aria-label="Nowy e-mail">
+                <button type="button" id="btn-email" class="primary-sm" disabled>Zmień email</button>
+                <p id="acc-email-msg" class="hint"></p>
+              </div>
+              <p id="acc-email-na" class="hint hidden">Zmiana e-maila działa dla konta serwera (logowanie nickiem i hasłem). Konto Microsoft zmieniasz na stronie Microsoftu.</p>
+            </section>
           </div>
-          <input type="checkbox" id="fullscreen" class="hidden">
 
-          <h3>Rozmiar interfejsu</h3>
-          <select id="ui-scale">
-            <option value="auto">Automatycznie (dopasowany do monitora)</option>
-            <option value="0.9">90%</option>
-            <option value="1">100%</option>
-            <option value="1.1">110%</option>
-            <option value="1.25">125%</option>
-            <option value="1.5">150%</option>
-            <option value="1.75">175%</option>
-          </select>
-          <p class="hint">Skróty: Ctrl + / Ctrl − powiększa i pomniejsza, Ctrl 0 wraca do automatycznego.</p>
-
-          <h3>Po uruchomieniu gry</h3>
-          <select id="after-launch">
-            <option value="minimize">Zminimalizuj launcher</option>
-            <option value="keep">Zostaw launcher otwarty</option>
-          </select>
-
-          <h3>Wygląd launchera</h3>
-          <label class="setting-row">
-            <div><div class="setting-name">Animacje</div><div class="desc">Płynne przejścia między stronami. Wyłącz na słabszym komputerze.</div></div>
-            <input type="checkbox" id="ui-anim" class="switch">
-          </label>
-
-          <h3>Discord</h3>
-          <label class="setting-row">
-            <div><div class="setting-name">Discord Rich Presence</div><div class="desc">Pokazuj na Discordzie, że korzystasz z launchera.</div></div>
-            <input type="checkbox" id="discord-rpc" class="switch">
-          </label>
-          <label class="setting-row">
-            <div><div class="setting-name">Przycisk „Dołącz do Discorda” w statusie</div><div class="desc">Inni zobaczą pod Twoim statusem przycisk z zaproszeniem na nasz serwer Discord.</div></div>
-            <input type="checkbox" id="discord-rpc-button" class="switch">
-          </label>
-
-          <h3>Folder instalacji</h3>
-          <div class="row">
-            <input type="text" id="game-dir" readonly>
-            <button id="btn-pick">Zmień…</button>
-          </div>
-          <div id="dir-change" class="dir-change hidden">
-            <p>Nowy folder: <b id="new-dir"></b></p>
-            <label class="check"><input type="checkbox" id="move-files" checked> Przenieś obecne pliki gry (mody, Javę, światy, ustawienia)</label>
-            <div class="row">
-              <button id="btn-dir-apply" class="primary-sm">Zastosuj</button>
-              <button id="btn-dir-cancel">Anuluj</button>
+          <section class="card set-card" aria-labelledby="set-launcher">
+            <h2 id="set-launcher" class="set-title"><span class="set-ico"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="10" r="2.6"/><path d="M9 4.5v1.6M9 13.9v1.6M3.5 10h1.6M12.9 10h1.6M5.1 6.1l1.1 1.1M11.8 12.8l1.1 1.1M5.1 13.9l1.1-1.1M11.8 7.2l1.1-1.1"/><circle cx="17" cy="16.5" r="1.8"/><path d="M17 12.8v1.1M17 19.1v1.1M13.3 16.5h1.1M19.6 16.5h1.1M14.4 13.9l.8.8M18.8 18.3l.8.8M14.4 19.1l.8-.8M18.8 14.7l.8-.8"/></svg></span>Ustawienia launchera</h2>
+            <div class="set-cols">
+              <div>
+                <label class="setting-row">
+                  <div class="setting-name">Discord Rich Presence</div>
+                  <input type="checkbox" id="discord-rpc" class="switch">
+                </label>
+                <label class="setting-row">
+                  <div class="setting-name">Przycisk „Dołącz do Discorda” w statusie</div>
+                  <input type="checkbox" id="discord-rpc-button" class="switch">
+                </label>
+                <label class="setting-row">
+                  <div class="setting-name">Animacje</div>
+                  <input type="checkbox" id="ui-anim" class="switch">
+                </label>
+                <div class="set-item">
+                  <span class="setting-name">Rozmiar interfejsu</span>
+                  <select id="ui-scale">
+                    <option value="auto">Automatycznie (dopasowany do monitora)</option>
+                    <option value="0.9">90%</option>
+                    <option value="1">100%</option>
+                    <option value="1.1">110%</option>
+                    <option value="1.25">125%</option>
+                    <option value="1.5">150%</option>
+                    <option value="1.75">175%</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <div class="set-item">
+                  <span class="setting-name">Folder instalacji</span>
+                  <div class="dir-box">
+                    <span class="dir-ico"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1c.7 0 1.3.3 1.8.8L12.8 6h5.7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg></span>
+                    <input type="text" id="game-dir" readonly aria-label="Folder instalacji">
+                  </div>
+                  <div id="dir-progress" class="dir-progress hidden"><span>Przenoszenie plików <b id="dir-pct">0%</b></span><i><b id="dir-bar"></b></i></div>
+                  <div class="row dir-btns">
+                    <button type="button" id="btn-pick" class="sm-btn">Zmień folder</button>
+                    <button type="button" id="btn-dir-default" class="sm-btn hidden"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5L4 9l4 4"/></svg>Domyślny</button>
+                    <button type="button" id="btn-folder" class="sm-btn ghost-sm">Otwórz folder</button>
+                  </div>
+                </div>
+                <div class="set-item">
+                  <span class="setting-name">Naprawa</span>
+                  <button type="button" id="btn-repair" class="sm-btn">Napraw instalację</button>
+                  <p class="hint">Pobiera od nowa Javę, silnik gry i biblioteki oraz sprawdza mody. Światy i ustawienia zostają.</p>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="row links-row">
-            <a href="#" id="btn-dir-default" class="small">Przywróć domyślny folder</a>
-            <a href="#" id="btn-folder" class="small">Otwórz folder gry</a>
-          </div>
-
-          <h3>Naprawa i aktualizacje</h3>
-          <div class="row">
-            <button id="btn-repair">🔧 Napraw instalację</button>
-            <button id="btn-check-update">Sprawdź aktualizacje launchera</button>
-          </div>
-          <p class="hint">Naprawa pobiera od nowa Javę, silnik gry (np. NeoForge) i biblioteki oraz sprawdza wszystkie mody. Światy i ustawienia zostają.</p>
-          <p class="hint" id="version-info"></p>
+            <p class="hint" id="version-info"></p>
+          </section>
           <p id="settings-error" class="error"></p>
-          <div id="settings-saved" class="settings-saved">✔ Zapisano</div>
         </div>
       </section>
 
@@ -326,34 +331,29 @@
     </div>
   </div>
 
-  <!-- Własny motyw: panel wysuwany z prawej -->
-  <aside id="theme-editor" class="theme-editor" aria-label="Własny motyw" aria-hidden="true">
-    <header class="te-head"><h2 id="te-title">Własny motyw</h2><button type="button" id="te-close" class="te-x" aria-label="Zamknij"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-    <div class="te-body">
-      <label class="field"><span>Nazwa motywu</span><input id="te-name" maxlength="40" placeholder="Mój motyw"></label>
-      <h3>Kolory</h3>
-      <div id="te-colors" class="te-colors"></div>
-      <h3>Tło</h3>
-      <div id="te-drop" class="te-drop">
-        <img id="te-preview" alt="" class="hidden">
-        <span id="te-noimg" class="muted">Bez obrazka – sam kolor tła</span>
-      </div>
-      <div class="row te-bg-btns">
-        <button type="button" id="te-pick">Zmień obrazek…</button>
-        <button type="button" id="te-noimage" class="ghost-sm">Usuń obrazek</button>
-        <input type="file" id="te-file" accept="image/png,image/jpeg,image/webp" class="hidden">
-      </div>
-      <p class="hint">PNG, JPG lub WEBP, do 10 MB. Możesz też przeciągnąć plik na podgląd.</p>
-      <p id="te-error" class="error"></p>
-      <span class="te-label">Wybierz z gotowych</span>
-      <div id="te-gallery" class="te-gallery"></div>
-      <label class="field"><span>Przyciemnienie: <b id="te-dim-val"></b></span><input type="range" id="te-dim" min="0" max="80" step="1"></label>
-      <label class="field"><span>Rozmycie: <b id="te-blur-val"></b></span><input type="range" id="te-blur" min="0" max="20" step="1"></label>
+  <!-- Edytor motywu: panel wysuwany z prawej -->
+  <div id="te-scrim" class="te-scrim" aria-hidden="true"></div>
+  <aside id="theme-editor" class="theme-editor" aria-label="Edytor motywu" aria-hidden="true">
+    <header class="te-head">
+      <span class="te-roller"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-8v3"/><rect x="10" y="14" width="4" height="7" rx="1"/></svg></span>
+      <h2 id="te-title">Edytor motywu</h2>
+      <button type="button" id="te-close" class="te-x" aria-label="Zamknij"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="te-preview" id="te-preview-box" aria-hidden="true">
+      <div class="tp-bg" id="tp-bg"></div>
+      <div class="tp-card"><b>Ostatnie nowości</b><span class="tp-input">Szukaj…</span><span class="tp-range"><i></i></span></div>
+      <span class="tp-play">GRAJ</span>
     </div>
+    <nav class="te-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="palette" class="active"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></svg><span>Palety</span></button>
+      <button type="button" role="tab" data-tab="bg"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><span>Tła</span></button>
+      <button type="button" role="tab" data-tab="fx"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>Efekty</span></button>
+      <button type="button" role="tab" data-tab="general"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Ogólne</span></button>
+    </nav>
+    <div class="te-body" id="te-body"></div>
     <footer class="te-foot">
-      <button type="button" id="te-save" class="accent-btn">Zapisz</button>
-      <button type="button" id="te-cancel" class="ghost-sm">Anuluj</button>
-      <button type="button" id="te-reset" class="ghost-sm">Przywróć domyślne</button>
+      <p id="te-error" class="error"></p>
+      <button type="button" id="te-save" class="te-save" disabled>Zapisz i zamknij</button>
     </footer>
   </aside>
 
@@ -365,8 +365,13 @@
         <img class="login-logo" src="app-icon.png" alt="">
         <h2>Logowanie do <span id="login-server">MelinaSMP</span></h2>
         <p class="hint">Zaloguj się do launchera korzystając z jednego z dostępnych sposobów</p>
-        <input id="nick" placeholder="Podaj nick" maxlength="16" autocomplete="username">
-        <div class="pw"><input id="login-pass" type="password" placeholder="Podaj hasło" autocomplete="current-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
+        <div id="login-remembered" class="remembered hidden">
+          <button type="button" id="rem-pick" class="rem-pick" aria-label="Zaloguj na zapamiętane konto"><span id="rem-img" class="rem-img"></span><b id="rem-name"></b></button>
+          <button type="button" id="rem-x" class="rem-x" aria-label="Zapomnij to konto" title="Zapomnij to konto"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div id="rem-divider" class="divider hidden"><span>lub</span></div>
+        <div class="ifield"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><input id="nick" placeholder="Podaj nick" maxlength="16" autocomplete="username"></div>
+        <div class="ifield pw"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><input id="login-pass" type="password" placeholder="Podaj hasło" autocomplete="current-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
         <p id="login-error" class="error"></p>
         <button id="btn-login" class="primary" type="submit">Zaloguj się</button>
         <a href="#" id="go-forgot" class="small login-link">Zapomniałem hasła</a>
@@ -374,30 +379,31 @@
         <button id="btn-ms" class="ms-btn" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>Zaloguj się przez Microsoft</button>
         <p class="login-foot">Nie masz konta? <a href="#" id="go-register">Zarejestruj się</a></p>
       </form>
-      <!-- Reset hasła -->
-      <form id="lv-forgot" class="lv hidden" novalidate>
-        <button type="button" class="login-back" id="forgot-back" aria-label="Wróć do logowania">←</button>
-        <div class="login-key"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M14.5 2a7.5 7.5 0 0 0-7.1 9.9L2.3 17a1 1 0 0 0-.3.7V21a1 1 0 0 0 1 1h3.3a1 1 0 0 0 1-1v-1.3h1.3a1 1 0 0 0 1-1v-1.3h1.3a1 1 0 0 0 .7-.3l1.1-1.1A7.5 7.5 0 1 0 14.5 2zm2 6.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></div>
-        <h2>Zapomniałem hasła</h2>
-        <p class="hint">Podaj swój nick z gry lub e-mail przypisany do konta, a wyślemy ci link do zresetowania hasła.</p>
-        <input id="forgot-who" placeholder="Nick lub e-mail..." maxlength="200">
-        <p id="forgot-error" class="error"></p>
-        <p id="forgot-ok" class="ok-text hidden"></p>
-        <button id="btn-forgot" class="primary" type="submit">Wyślij link</button>
-        <p class="login-foot"><a href="#" id="forgot-back2">Wróć do logowania</a></p>
-      </form>
       <!-- Rejestracja -->
       <form id="lv-register" class="lv hidden" novalidate>
-        <button type="button" class="login-back" id="register-back" aria-label="Wróć do logowania">←</button>
+        <button type="button" class="login-x" id="register-back" aria-label="Zamknij"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <h2>Rejestracja</h2>
         <p class="hint">Konto dla graczy bez Minecrafta premium.</p>
-        <input id="reg-nick" placeholder="Podaj nick..." maxlength="16" autocomplete="username">
-        <input id="reg-email" type="email" placeholder="Podaj email..." maxlength="200" autocomplete="email">
-        <div class="pw"><input id="reg-pass" type="password" placeholder="Podaj hasło..." autocomplete="new-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
-        <div class="pw"><input id="reg-pass2" type="password" placeholder="Powtórz hasło..." autocomplete="new-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
+        <div class="ifield"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><input id="reg-nick" placeholder="Podaj nick..." maxlength="16" autocomplete="username"></div>
+        <div class="ifield"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg><input id="reg-email" type="email" placeholder="Podaj email..." maxlength="200" autocomplete="email"></div>
+        <div class="ifield pw"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><input id="reg-pass" type="password" placeholder="Podaj hasło..." autocomplete="new-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
+        <div class="ifield pw"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><input id="reg-pass2" type="password" placeholder="Powtórz hasło..." autocomplete="new-password" maxlength="200"><button type="button" class="eye" tabindex="-1" aria-label="Pokaż hasło" title="Pokaż hasło"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-off" d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div>
         <p id="reg-error" class="error"></p>
         <button id="btn-register" class="primary" type="submit">Zarejestruj się</button>
         <p class="login-foot">Masz już konto? <a href="#" id="go-login">Zaloguj się</a></p>
+      </form>
+    </div>
+    <!-- Reset hasła: osobny kafelek nad rozmytym oknem logowania -->
+    <div id="forgot-layer" class="forgot-layer hidden">
+      <form id="lv-forgot" class="panel narrow login-panel forgot-panel lv" novalidate>
+        <button type="button" class="login-x" id="forgot-back" aria-label="Zamknij"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h2 class="forgot-title"><span class="forgot-key"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M14.5 2a7.5 7.5 0 0 0-7.1 9.9L2.3 17a1 1 0 0 0-.3.7V21a1 1 0 0 0 1 1h3.3a1 1 0 0 0 1-1v-1.3h1.3a1 1 0 0 0 1-1v-1.3h1.3a1 1 0 0 0 .7-.3l1.1-1.1A7.5 7.5 0 1 0 14.5 2zm2 6.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg></span>Zapomniałem hasła</h2>
+        <hr class="forgot-sep">
+        <p class="hint">Podaj swój nick z gry lub e-mail przypisany do konta, a wyślemy ci link do zresetowania hasła.</p>
+        <div class="ifield"><svg class="if-ico" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><input id="forgot-who" placeholder="Nick lub e-mail..." maxlength="200"></div>
+        <p id="forgot-error" class="error"></p>
+        <p id="forgot-ok" class="ok-text hidden"></p>
+        <button id="btn-forgot" class="primary" type="submit" disabled>Wyślij link</button>
       </form>
     </div>
   </div>

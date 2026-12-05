@@ -59,14 +59,26 @@ class SettingsStore {
       const c = (t && t.colors) || {};
       if (!t || !/^c[0-9a-z]{4,20}$/.test(String(t.id || '')) || !['bg', 'card', 'accent', 'second'].every((k) => HEX.test(c[k] || ''))) return null;
       const image = typeof t.image === 'string' && /^(preset:[a-z0-9_-]{1,30}|img-[0-9a-f]{40}\.(png|jpg|webp))$/.test(t.image) ? t.image : null;
+      const num = (v, lo, hi, def = 0) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
+      const fx = t.fx || {};
+      const em = fx.emoji || {};
+      const emo = (v) => Array.from(String(v || '').replace(/[\u0000-\u001f<>]/g, '')).slice(0, 2).join('');
       return {
         id: t.id, name: String(t.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || 'Własny motyw',
         colors: { bg: c.bg.toLowerCase(), card: c.card.toLowerCase(), accent: c.accent.toLowerCase(), second: c.second.toLowerCase() },
-        image, dim: Math.max(0, Math.min(80, Math.round(Number(t.dim) || 0))), blur: Math.max(0, Math.min(20, Math.round(Number(t.blur) || 0))),
+        image, dim: num(t.dim, 0, 80), blur: num(t.blur, 0, 20),
+        cardAlpha: num(t.cardAlpha, 0, 90), vignette: num(t.vignette, 0, 100),
+        fx: {
+          gradient: !!fx.gradient, angle: num(fx.angle, 0, 360, 135),
+          glow: num(fx.glow, 0, 100), glowColor: HEX.test(fx.glowColor || '') ? fx.glowColor.toLowerCase() : null,
+          shadow: num(fx.shadow, 0, 100, 40),
+          anim: ['none', 'flow', 'pulse', 'drift'].includes(fx.anim) ? fx.anim : 'none',
+          emoji: { a: emo(em.a), b: emo(em.b), count: num(em.count, 0, 40), speed: num(em.speed, 1, 10, 4) },
+        },
       };
     }).filter(Boolean);
     const th = String(s.theme || 'server');
-    s.theme = th === 'server' || /^[a-z0-9_-]{1,30}$/.test(th) || (th.startsWith('custom:') && s.customThemes.some((t) => `custom:${t.id}` === th)) ? th : 'server';
+    s.theme = th === 'server' || /^[a-z0-9_-]{1,30}$/.test(th) || /^srv:[a-z0-9-]{1,24}$/.test(th) || (th.startsWith('custom:') && s.customThemes.some((t) => `custom:${t.id}` === th)) ? th : 'server';
 
     const addons = {};
     for (const [k, v] of Object.entries(s.addons || {})) {

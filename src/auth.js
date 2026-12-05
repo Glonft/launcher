@@ -48,6 +48,17 @@ class AccountStore {
     return this.state();
   }
   forgotPassword(who) { return this._api('forgot', { who }); }
+  /** E-mail aktywnego konta serwera (null dla innych kont). */
+  async myEmail() {
+    const a = this._activeRaw();
+    if (!a || a.type !== 'melina') return null;
+    return (await this._api('me', { token: this._decToken(a) })).email;
+  }
+  async changeEmail(email) {
+    const a = this._activeRaw();
+    if (!a || a.type !== 'melina') throw new Error('Zmiana e-maila działa tylko dla konta serwera (logowanie nickiem i hasłem).');
+    return (await this._api('email', { token: this._decToken(a), email })).email;
+  }
 
   _encToken(t) {
     return safeStorage.isEncryptionAvailable()
@@ -129,7 +140,9 @@ class AccountStore {
     const d = this._read();
     const pub = (a) => ({ id: a.id, type: a.type, name: a.name });
     const active = d.loggedOut ? null : d.list.find((a) => a.id === d.active) || d.list[0] || null;
-    return { active: active ? pub(active) : null, list: d.list.map(pub) };
+    // po wylogowaniu: ostatnie konto do szybkiego ponownego logowania (główka + nick w oknie logowania)
+    const last = d.loggedOut ? d.list.find((a) => a.id === d.active) || null : null;
+    return { active: active ? pub(active) : null, remembered: last ? pub(last) : null, list: d.list.map(pub) };
   }
 
   select(id) {

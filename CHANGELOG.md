@@ -8,6 +8,25 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.12.0 – 05.12.2026
+- Nowy wybór motywów: kafelki z podglądem, płynna zmiana kolorów i tła
+- Nowe motywy Sakura, Wulkan i Czarna dziura; „Noc nad Meliną” to teraz „Noc”, a „Głębiny” to „Ocean”
+- Nowy edytor motywu z podglądem na żywo i zakładkami Palety, Tła, Efekty i Ogólne: gradient, poświata, winieta, animacje i latające emoji
+- Motywy dodane przez administrację serwera pojawiają się na liście motywów
+- Nowy układ ustawień: Ustawienia gry, konta i launchera w osobnych kafelkach
+- Zmiana adresu e-mail konta prosto z launchera
+- Zmiana folderu gry od razu przenosi pliki i pokazuje pasek postępu; przycisk „Domyślny” przywraca standardowy folder
+- Nowy suwak pamięci RAM z zakresem od minimum do maksimum
+- Komunikaty, np. „Zapisano ustawienia”, wysuwają się z prawego górnego rogu
+- Nowe okno logowania: zapamiętane konto z główką i nickiem, ikony przy polach
+- „Zapomniałem hasła” otwiera się nad oknem logowania; „Wyślij link” działa dopiero po wpisaniu nicku lub e-maila
+- Rejestracja zamyka się krzyżykiem, a przycisk nie chowa się już pod komunikatem
+- Odświeżony changelog: przezroczyste kafelki, daty z ikoną kalendarza, nowy przełącznik Launcher/Server
+- Konsola wysuwa się płynnie i zamyka po kliknięciu obok
+- Moje mody: bez sortowania i opisów sekcji, zostały kategorie
+- Mniejsze okno wydarzenia; ikona serwera w kolorze motywu; bez zielonej kropki przy skinie
+- Poprawki: kolory kafelków zmieniają się od razu po zmianie motywu, rozmycie za kafelkami pojawia się bez opóźnienia, kliknięcie w oko przy haśle nie miga obramówką, pola przy kliknięciu zmieniają tylko kolor ramki, angielskie tłumaczenie w Moich modach poprawione
+
 ## 0.11.0 – 30.11.2026
 - Motywy launchera w Ustawieniach: 7 gotowych motywów z własnymi tłami (Noc nad Meliną, Nether, End, Las, Głębiny, Mroźne szczyty, Pustynia) albo motyw serwera
 - Własne motywy: swoje kolory, obrazek tła albo tło z gotowych, przyciemnienie i rozmycie – z podglądem na żywo (do 10 motywów)

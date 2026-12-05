@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('launcher', {
   image: (img) => invoke('appearance:image', img),
   themeSaveImage: (bytes) => invoke('theme:saveImage', bytes),
   themeImage: (file) => invoke('theme:image', file),
+  serverThemeImage: (img) => invoke('theme:serverImage', img),
   discordCounts: () => invoke('discord:counts'),
   winMinimize: () => invoke('win:minimize'),
   winToggleMax: () => invoke('win:toggleMax'),
@@ -26,6 +27,8 @@ contextBridge.exposeInMainWorld('launcher', {
   loginServer: (nick, password, remember) => invoke('accounts:loginServer', nick, password, remember),
   registerServer: (nick, email, password, remember) => invoke('accounts:registerServer', nick, email, password, remember),
   forgotPassword: (who) => invoke('accounts:forgot', who),
+  myEmail: () => invoke('accounts:myEmail'),
+  changeEmail: (email) => invoke('accounts:changeEmail', email),
 
   getSkin: (opts) => invoke('skin:get', opts),
   pickSkin: () => invoke('skin:pick'),
@@ -65,7 +68,7 @@ contextBridge.exposeInMainWorld('launcher', {
   showUpdateFile: () => invoke('update:showFile'),
 
   on: (channel, cb) => {
-    if (['log', 'progress', 'state', 'error', 'info', 'update', 'seed', 'zoom', 'winstate', 'accounts'].includes(channel)) {
+    if (['log', 'progress', 'state', 'error', 'info', 'update', 'seed', 'zoom', 'winstate', 'accounts', 'dir:progress'].includes(channel)) {
       ipcRenderer.on(channel, (_e, data) => cb(data));
     }
   },

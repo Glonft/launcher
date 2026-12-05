@@ -231,7 +231,15 @@ function appearanceFrom(manifest) {
   // przezroczystość kafelków (0–90%) i rozmycie tła za nimi – z panelu
   const t = a.tiles && typeof a.tiles === 'object' ? a.tiles : null;
   const tiles = t ? { opacity: Math.max(0, Math.min(90, Math.round(Number(t.opacity) || 0))), blur: !!t.blur } : null;
-  return { colors, background, layout, icon: img(a.icon), appName: name || null, tiles };
+  // motywy serwera (z panelu) i ukryte wbudowane motywy
+  const themes = (Array.isArray(a.themes) ? a.themes : []).slice(0, 20).map((t) => {
+    const tc = (t && t.colors) || {};
+    if (!t || !/^[a-z0-9-]{1,24}$/.test(t.id || '') || !['bg', 'card', 'accent', 'second'].every((k) => HEX.test(tc[k] || ''))) return null;
+    return { id: t.id, name: String(t.name || 'Motyw').slice(0, 30), colors: { bg: tc.bg, card: tc.card, accent: tc.accent, second: tc.second },
+      image: img(t.image), dim: Math.min(80, Math.max(0, Number(t.dim) || 0)), blur: Math.min(20, Math.max(0, Number(t.blur) || 0)) };
+  }).filter(Boolean);
+  const hiddenThemes = (Array.isArray(a.hiddenThemes) ? a.hiddenThemes : []).filter((k) => typeof k === 'string' && /^[a-z0-9-]{1,24}$/.test(k));
+  return { colors, background, layout, icon: img(a.icon), appName: name || null, tiles, themes, hiddenThemes };
 }
 
 /** Pasek boczny z panelu: kolejność górnych ikon i ikony ukryte (Start i Ustawienia zostają zawsze). */
@@ -322,6 +330,27 @@ async function backgroundImage(bg) {
     fs.writeFileSync(file, buf);
     // stare tła usuwamy
     for (const f of fs.readdirSync(dir)) if (f !== path.basename(file)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* trudno */ } }
+  }
+  return `data:${mime};base64,${buf.toString('base64')}`;
+}
+
+/** Tło motywu serwera: pobierane raz (sprawdzane sumą SHA-1) i trzymane w folderze launchera. */
+async function serverThemeImage(img) {
+  if (!img || !/^https:\/\//.test(img.url || '') || !/^[0-9a-f]{40}$/.test(img.sha1 || '')) return null;
+  const dir = path.join(app.getPath('userData'), 'server-themes');
+  const ext = (img.url.match(/\.(jpe?g|png|webp)(?:$|\?)/i) || [, 'jpg'])[1].toLowerCase();
+  const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  const file = path.join(dir, `${img.sha1}.${ext}`);
+  let buf = null;
+  try { buf = fs.readFileSync(file); } catch { /* jeszcze nie ma */ }
+  if (!buf) {
+    const res = await fetch(img.url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 8 * 1024 * 1024) throw new Error('za duże tło');
+    if (require('crypto').createHash('sha1').update(buf).digest('hex') !== img.sha1) throw new Error('tło nie zgadza się z sumą kontrolną');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, buf);
   }
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
@@ -577,6 +606,32 @@ async function repair() {
   }
 }
 
+/** Kopiuje folder plik po pliku i zgłasza postęp w procentach (wg rozmiaru). */
+async function copyWithProgress(from, to, onPct) {
+  const files = [];
+  let total = 0;
+  const walk = async (dir, rel) => {
+    for (const e of await fs.promises.readdir(dir, { withFileTypes: true })) {
+      const src = path.join(dir, e.name); const r = path.join(rel, e.name);
+      if (e.isDirectory()) { files.push({ dir: true, r }); await walk(src, r); }
+      else if (e.isFile()) { const { size } = await fs.promises.stat(src); total += size; files.push({ r, size }); }
+    }
+  };
+  await walk(from, '');
+  await fs.promises.mkdir(to, { recursive: true });
+  let done = 0; let last = -1;
+  onPct(0);
+  for (const f of files) {
+    const dst = path.join(to, f.r);
+    if (f.dir) { await fs.promises.mkdir(dst, { recursive: true }); continue; }
+    await fs.promises.copyFile(path.join(from, f.r), dst);
+    done += f.size;
+    const pct = total ? Math.floor((done / total) * 100) : 100;
+    if (pct !== last) { last = pct; onPct(pct); }
+  }
+  onPct(100);
+}
+
 /** Zmiana folderu gry, opcjonalnie z przeniesieniem plików. */
 async function changeGameDir(newDir, move) {
   if (running || busy) throw new Error('Poczekaj, aż gra zostanie zamknięta.');
@@ -595,9 +650,8 @@ async function changeGameDir(newDir, move) {
     busy = true;
     setState('busy');
     try {
-      progress('Przenoszenie plików gry...', 0);
       log(`Przenoszenie ${oldDir} → ${newDir} (może potrwać kilka minut)...`);
-      await fs.promises.cp(oldDir, newDir, { recursive: true, errorOnExist: false });
+      await copyWithProgress(oldDir, newDir, (pct) => send('dir:progress', pct));
       await fs.promises.rm(oldDir, { recursive: true, force: true });
       log('Pliki przeniesione.');
     } finally {
@@ -761,6 +815,8 @@ app.whenReady().then(() => {
   ipcMain.handle('accounts:loginServer', (_e, nick, password, remember) => accounts.loginServer(nick, password, remember));
   ipcMain.handle('accounts:registerServer', (_e, nick, email, password, remember) => accounts.registerServer(nick, email, password, remember));
   ipcMain.handle('accounts:forgot', (_e, who) => accounts.forgotPassword(who));
+  ipcMain.handle('accounts:myEmail', () => accounts.myEmail());
+  ipcMain.handle('accounts:changeEmail', (_e, email) => accounts.changeEmail(String(email || '')));
 
   // ---- skin i peleryna ----
   // Premium: oficjalne API Minecrafta. Non-premium: MineSkin + komenda SkinRestorera do schowka.
@@ -979,6 +1035,9 @@ app.whenReady().then(() => {
   ipcMain.handle('discord:counts', () => discordInviteCounts(cachedManifest()));
   ipcMain.handle('theme:saveImage', (_e, bytes) => saveThemeImage(bytes));
   ipcMain.handle('theme:image', (_e, file) => themeImage(file));
+  ipcMain.handle('theme:serverImage', async (_e, img) => {
+    try { return await serverThemeImage(img); } catch (e) { log(`Nie udało się wczytać tła motywu (${e.message}).`); return null; }
+  });
   ipcMain.handle('appearance:background', async (_e, bg) => {
     try { return await backgroundImage(bg); } catch (e) { log(`Nie udało się wczytać tła launchera (${e.message}).`); return null; }
   });
