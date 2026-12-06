@@ -355,24 +355,33 @@ function openThemeEditor(existing) {
   renderThemeEditor();
   previewTheme = teDraft;
   applyLook({ animate: true });
-  const ed = $('theme-editor');
-  ed.classList.add('open');
-  ed.setAttribute('aria-hidden', 'false');
-  $('te-scrim').classList.add('open');
+  teLayers(true);
+}
+/** Pokazuje / chowa edytor z płynnym przejściem; schowany znika z okna (nie blokuje przeciągania launchera). */
+function teLayers(show) {
+  const els = [$('theme-editor'), $('te-scrim')];
+  clearTimeout(teLayers.t);
+  $('theme-editor').setAttribute('aria-hidden', String(!show));
+  if (show) {
+    for (const e of els) e.classList.add('closing'); // już w oknie, ale jeszcze niewidoczny
+    void els[0].offsetWidth;
+    for (const e of els) { e.classList.add('open'); e.classList.remove('closing'); }
+    return;
+  }
+  for (const e of els) { e.classList.add('closing'); e.classList.remove('open'); }
+  teLayers.t = setTimeout(() => { for (const e of els) e.classList.remove('closing'); }, animOn ? 320 : 0);
 }
 function closeThemeEditor() {
   const ed = $('theme-editor');
   if (!ed.classList.contains('open')) return false;
-  ed.classList.remove('open');
-  ed.setAttribute('aria-hidden', 'true');
-  $('te-scrim').classList.remove('open');
+  teLayers(false);
   previewTheme = null;
   teDraft = null;
   applyLook({ animate: true });
   return true;
 }
 function teChanged() {
-  $('te-save').disabled = JSON.stringify(teDraft) === teStart;
+  $('te-save').disabled = !!teEditing && JSON.stringify(teDraft) === teStart; // nowy motyw (kopia wybranego) można zapisać od razu
   previewTheme = { ...teDraft };
   paintTePreview();
   applyLook();
@@ -499,7 +508,7 @@ function renderThemeEditor() {
   }
   body.replaceChildren(...rows);
   paintTePreview();
-  $('te-save').disabled = JSON.stringify(teDraft) === teStart;
+  $('te-save').disabled = !!teEditing && JSON.stringify(teDraft) === teStart; // nowy motyw (kopia wybranego) można zapisać od razu
 }
 for (const b of document.querySelectorAll('.te-tabs button')) b.onclick = () => { teTab = b.dataset.tab; renderThemeEditor(); };
 $('te-close').onclick = closeThemeEditor;
@@ -509,9 +518,7 @@ $('te-save').onclick = async () => {
   const t = { ...teDraft, name, id: teEditing || `c${Date.now().toString(36)}` };
   customThemes = [t];
   themeSel = `custom:${t.id}`;
-  $('theme-editor').classList.remove('open');
-  $('theme-editor').setAttribute('aria-hidden', 'true');
-  $('te-scrim').classList.remove('open');
+  teLayers(false);
   previewTheme = null;
   teDraft = null;
   await saveTheme({ customThemes, theme: themeSel });

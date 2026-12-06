@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.12.2 – 06.12.2026
+- Launcher znów można przeciągać myszką za górny pasek
+- Nowy własny motyw można zapisać od razu, bez wprowadzania zmian
+- Edytor motywu wysuwa się i chowa płynnie
+
 ## 0.12.1 – 06.12.2026
 - Motywy mają teraz własny przycisk z ikoną palety na pasku bocznym
 - Kafelki motywów pokazują tło motywu
