@@ -134,7 +134,8 @@
     'Skin': 'Skin', 'Peleryna': 'Cape', 'Wybierz plik PNG…': 'Choose PNG file…', 'Klasyczny (Steve)': 'Classic (Steve)', 'Smukły (Alex)': 'Slim (Alex)',
     'Przywróć domyślnego skina': 'Restore default skin', 'Przywróć domyślnego skina (komenda)': 'Restore default skin (command)',
     'Przywrócić domyślnego skina (Steve/Alex)?': 'Restore the default skin (Steve/Alex)?', 'Zapisz zmiany': 'Save changes',
-    'Przeciągnij myszką, żeby obrócić': 'Drag to rotate', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
+    'Przeciągnij myszką, żeby obrócić': 'Drag to rotate', 'Przeciągnij, żeby obrócić · kółko myszy przybliża': 'Drag to rotate · scroll to zoom', 'Pokaż elytrę zamiast peleryny': 'Show elytra instead of cape',
+    'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Przywrócić domyślnego skina (Steve/Alex)?': 'Restore the default skin (Steve/Alex)?', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
     'To konto nie ma żadnej oficjalnej peleryny.': 'This account has no official capes.', 'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
     'Zmiany dotyczą całego Twojego konta Minecraft (tak jak w oficjalnym launcherze). Na serwerze zobaczysz je po ponownym wejściu.': 'Changes apply to your whole Minecraft account (like in the official launcher). You will see them on the server after rejoining.',
     'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po kliknięciu „Zapisz zmiany” wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.': 'Non-premium account: everyone on the MelinaSMP server will see your skin. After clicking “Save changes” you paste one command in game. Capes are only available for premium accounts.',
@@ -161,6 +162,7 @@
     'Zapisz': 'Save', '✔ Zapisano': '✔ Saved', 'Błąd: ': 'Error: ', 'BŁĄD: ': 'ERROR: ',
   };
   const PATTERNS = [
+    [/^Usunąć motyw „(.+)”\?$/, 'Delete theme “$1”?'],
     [/^Dostępna nowa wersja (\S+) – kliknij, aby pobrać$/, 'New version $1 available – click to download'],
     [/^Pobieranie aktualizacji… (\d+)%$/, 'Downloading update… $1%'],
     [/^Gotowe – kliknij, aby uruchomić ponownie i zainstalować wersję (\S+)$/, 'Ready – click to restart and install version $1'],

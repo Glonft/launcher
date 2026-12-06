@@ -8,6 +8,12 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.12.3 – 06.12.2026
+- Poprawka: pola nicku i hasła czasem nie przyjmowały wpisywania do restartu launchera
+- Pytania o potwierdzenie, np. przy usuwaniu motywu albo instalowaniu modów, w wyglądzie launchera
+- Kursor od razu w polu nicku albo hasła w oknie logowania
+- Brakujące angielskie tłumaczenia przy podglądzie skina
+
 ## 0.12.2 – 06.12.2026
 - Launcher znów można przeciągać myszką za górny pasek
 - Nowy własny motyw można zapisać od razu, bez wprowadzania zmian

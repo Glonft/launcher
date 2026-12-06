@@ -1103,6 +1103,8 @@ app.whenReady().then(() => {
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
+  // po zminimalizowaniu (np. po starcie gry) i przywróceniu okna pola tekstowe na Windowsie potrafią nie przyjmować klawiatury – oddajemy fokus stronie
+  for (const ev of ['restore', 'focus', 'show']) win.on(ev, () => { try { if (!win.isDestroyed()) win.webContents.focus(); } catch { /* nic */ } });
   win.removeMenu(); // bez menu „File / Edit / View” pod Altem
   baseContentSize = [980, 600];
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));

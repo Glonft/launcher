@@ -95,6 +95,35 @@ function applyAppearance(a) {
   renderThemes();
 }
 
+// ---------- okno potwierdzenia (zamiast systemowego confirm() – po nim pola tekstowe w Electronie potrafią przestać działać) ----------
+function askConfirm(text, { ok = 'Tak', cancel = 'Anuluj', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const yes = el('button', { type: 'button', className: danger ? 'primary-sm danger-btn' : 'primary-sm', textContent: ok });
+    const no = el('button', { type: 'button', className: 'ghost-sm', textContent: cancel });
+    const box = el('div', { className: 'ask-box', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': text },
+      el('p', { textContent: text }), el('div', { className: 'row end ask-btns' }, no, yes));
+    const ov = el('div', { className: 'ask-overlay' }, box);
+    const done = (v) => {
+      document.removeEventListener('keydown', key, true);
+      ov.classList.remove('show');
+      setTimeout(() => ov.remove(), animOn ? 200 : 0);
+      try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch { /* nic */ }
+      resolve(v);
+    };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); done(true); }
+    };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) done(false); });
+    document.addEventListener('keydown', key, true);
+    document.body.append(ov);
+    requestAnimationFrame(() => { ov.classList.add('show'); yes.focus(); });
+  });
+}
+
 // ---------- motywy launchera ----------
 // Motyw gracza ('server' = wygląd z panelu, id gotowego motywu albo 'custom:<id>') ma pierwszeństwo przed wyglądem z panelu.
 let lastAppearance = null;
@@ -289,7 +318,7 @@ function themeTile(t, active) {
   if (t.kind === 'custom') {
     const del = el('button', { type: 'button', className: 'tt-act danger', title: 'Usuń', 'aria-label': `Usuń motyw ${t.name}`, innerHTML: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>' });
     del.onclick = async () => {
-      if (!confirm(`Usunąć motyw „${t.name}”?`)) return;
+      if (!await askConfirm(`Usunąć motyw „${t.name}”?`, { ok: 'Usuń', danger: true })) return;
       customThemes = [];
       const patch = { customThemes };
       if (themeSel === t.key) { themeSel = 'server'; patch.theme = 'server'; applyLook({ animate: true }); }
@@ -737,6 +766,8 @@ function openAddAccount(required = false) {
   ov.classList.toggle('required', required);
   ov.classList.remove('hidden');
   loginView('login', true);
+  // kursor od razu w polu nicku (albo hasła przy zapamiętanym koncie)
+  setTimeout(() => { const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass'); try { f.focus(); } catch { /* nic */ } }, 80);
 }
 /** Zapamiętane konto po wylogowaniu: główka + nick nad polem nicku, X zapomina konto. */
 function showRemembered(r) {
@@ -1033,7 +1064,7 @@ $('btn-skin-save').onclick = async () => {
 };
 $('btn-skin-reset').onclick = async (e) => {
   e.preventDefault();
-  if (!confirm('Przywrócić domyślnego skina (Steve/Alex)?')) return;
+  if (!await askConfirm('Przywrócić domyślnego skina (Steve/Alex)?', { ok: 'Przywróć' })) return;
   $('skin-error').textContent = '';
   try {
     const r = await L.resetSkin();
@@ -1635,7 +1666,7 @@ function resultAction(h) {
   const mine = myMods.find((m) => m.projectId === h.id);
   if (mine) {
     return mmBtn('Odinstaluj', 'ghost-sm danger', async () => {
-      if (mine.requiredBy && mine.requiredBy.length && !confirm(`${mine.name || h.title} jest potrzebny dla: ${mine.requiredBy.join(', ')}. Odinstalować mimo to?`)) return;
+      if (mine.requiredBy && mine.requiredBy.length && !await askConfirm(`${mine.name || h.title} jest potrzebny dla: ${mine.requiredBy.join(', ')}. Odinstalować mimo to?`)) return;
       await L.myModsRemove(mine.id);
       $('mymods-msg').textContent = `Odinstalowano: ${mine.name || h.title}`;
       await refreshMyMods();
@@ -1644,10 +1675,10 @@ function resultAction(h) {
   }
   return mmBtn('Zainstaluj', 'primary-sm', async () => {
     if (h.kind === 'shader' && await L.myModsNeedIris()) {
-      if (!confirm('Shadery działają tylko z modem Iris. Zainstalować też Iris?')) return;
+      if (!await askConfirm('Shadery działają tylko z modem Iris. Zainstalować też Iris?')) return;
       await L.myModsAddModrinth('iris', 'mod');
     }
-    if ((h.needsServer || h.serverOnly) && !confirm(h.serverOnly
+    if ((h.needsServer || h.serverOnly) && !await askConfirm(h.serverOnly
       ? `${h.title} działa tylko na serwerze – u Ciebie nic nie zmieni. Zainstalować mimo to?`
       : `${h.title} musi być też na serwerze. Bez tego możesz nie wejść na serwer (wtedy użyj „Uruchom bez moich modów”). Zainstalować mimo to?`)) return;
     const added = await L.myModsAddModrinth(h.id, h.kind);

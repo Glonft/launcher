@@ -909,3 +909,14 @@ body.no-anim .log-wrap { transition: none; }
 .login-panel::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .login-panel .login-logo { width: 46px; height: 46px; }
 .login-panel > .hint { margin-bottom: 10px; }
+
+/* okno potwierdzenia */
+.ask-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .18s ease; -webkit-app-region: no-drag; }
+.ask-overlay.show { opacity: 1; }
+.ask-box { width: min(380px, 90vw); padding: 18px 20px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--border-strong); box-shadow: 0 18px 48px rgba(0, 0, 0, .5); transform: translateY(8px) scale(.98); transition: transform .2s ease; }
+.ask-overlay.show .ask-box { transform: none; }
+.ask-box p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; }
+.ask-btns { gap: 8px; }
+.danger-btn { background: #c4314b !important; color: #fff !important; }
+body.no-anim .ask-overlay, body.no-anim .ask-box { transition: none; }
+.ask-box button:focus-visible { outline: none; box-shadow: none; }
