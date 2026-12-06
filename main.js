@@ -249,8 +249,8 @@ function railFrom(l) {
   for (const k of RAIL_TOP) if (!order.includes(k)) order.push(k);
   const hidden = (Array.isArray(l.railHidden) ? l.railHidden : []).filter((k, i, arr) => RAIL_TOP.includes(k) && arr.indexOf(k) === i);
   // Discord: kafelek na Start, ikona na pasku albo oba (dawniej: ukryta ikona / wyłączony kafelek)
-  let discord = ['card', 'rail', 'both'].includes(l.discord) ? l.discord : null;
-  if (!discord) discord = (l.railHidden || []).includes('discord') ? 'card' : l.discordCard === false ? 'rail' : 'card';
+  let discord = l.discord === 'rail' ? 'top' : ['card', 'top', 'both'].includes(l.discord) ? l.discord : null;
+  if (!discord) discord = (l.railHidden || []).includes('discord') ? 'card' : l.discordCard === false ? 'top' : 'card';
   return { railOrder: order, railHidden: hidden, discord };
 }
 

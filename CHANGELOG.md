@@ -8,9 +8,21 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.12.1 – 06.12.2026
+- Motywy mają teraz własny przycisk z ikoną palety na pasku bocznym
+- Kafelki motywów pokazują tło motywu
+- Jeden własny motyw: kliknięcie kafelka go włącza, przycisk „Własny motyw” otwiera edytor; bez tła kafelek pokazuje przejście kolorów
+- Edytor motywu zajmuje całą wysokość okna i wysuwa się płynnie; gradient jest domyślnie włączony
+- Prostszy edytor: bez gotowych teł, rozmycia i animacji; latające emoji spadają w dół
+- Ustawienia bez rozmiaru interfejsu, kafelki stoją osobno bez rozmycia pod spodem
+- Ustawienia pamiętają, dokąd je przewinąłeś
+- Kolory kulki RAM płynnie się mieszają
+- Ikona Discorda obok zmiany języka, w kolorze motywu
+- Okno logowania z ikoną serwera i bez suwaka
+- Poprawki: pasek zapisu skina nie odstaje w powiększonym oknie, równe kreski przy przycisku Graj, ikony zmieniają kolor razem z motywem, po wyłączeniu wydarzeń znikają też „Ostatnie nowości”
+
 ## 0.12.0 – 05.12.2026
 - Nowy wybór motywów: kafelki z podglądem, płynna zmiana kolorów i tła
-- Nowe motywy Sakura, Wulkan i Czarna dziura; „Noc nad Meliną” to teraz „Noc”, a „Głębiny” to „Ocean”
 - Nowy edytor motywu z podglądem na żywo i zakładkami Palety, Tła, Efekty i Ogólne: gradient, poświata, winieta, animacje i latające emoji
 - Motywy dodane przez administrację serwera pojawiają się na liście motywów
 - Nowy układ ustawień: Ustawienia gry, konta i launchera w osobnych kafelkach
