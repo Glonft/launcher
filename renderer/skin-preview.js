@@ -381,6 +381,8 @@ class SkinPreview {
         if (this.viewer.controls) {
           this.viewer.controls.enableZoom = true; // kółko myszy przybliża
           this.viewer.controls.enablePan = false;
+          this.viewer.controls.minPolarAngle = Math.PI / 2; // obracanie tylko w lewo i w prawo
+          this.viewer.controls.maxPolarAngle = Math.PI / 2;
         }
         if ('zoom' in this.viewer) this.viewer.zoom = 0.85;
         // trochę ładniejsze światło
@@ -390,8 +392,6 @@ class SkinPreview {
         this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
         this.is3d = true;
-        const hint = document.getElementById('viewer-hint');
-        if (hint) hint.textContent = 'Przeciągnij, żeby obrócić · kółko myszy przybliża';
         return;
       } catch (e) {
         console.warn('Podgląd 3D niedostępny, używam 2D:', e);

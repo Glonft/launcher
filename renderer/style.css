@@ -285,6 +285,7 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .skin-nick:empty { visibility: hidden; }
 .skin-viewer { width: 280px; height: 330px; display: flex; align-items: center; justify-content: center; cursor: grab; }
 .skin-viewer canvas.preview-2d { width: 120px; height: 240px; image-rendering: pixelated; cursor: default; }
+.viewer-hint { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--muted-2); }
 .skin-controls { flex: 1; min-width: 0; }
 .skin-controls > h3:first-child { margin-top: 0; }
 .danger-link { display: inline-block; margin-top: 2px; }
