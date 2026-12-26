@@ -916,7 +916,8 @@ const effectiveCapeId = () => (pickedCape === undefined ? currentCapeId() : pick
 
 function hasChanges() {
   if (!skinData) return false;
-  return !!pickedSkin || variant() !== skinData.variant || effectiveCapeId() !== currentCapeId();
+  // bez żadnego skina sama zmiana modelu to tylko podgląd – zapisze się razem z wybranym plikiem
+  return !!pickedSkin || (!!skinData.dataUrl && variant() !== skinData.variant) || effectiveCapeId() !== currentCapeId();
 }
 
 function refreshPreview() {
@@ -924,7 +925,6 @@ function refreshPreview() {
   const capeId = effectiveCapeId();
   const cape = capeId && skinData.capes.find((c) => c.id === capeId);
   preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl, variant() === 'slim', cape ? cape.dataUrl : null);
-  $('btn-skin-save').disabled = !hasChanges();
   for (const t of document.querySelectorAll('.cape')) t.classList.toggle('selected', (t.dataset.id || null) === (capeId || null));
 }
 
@@ -944,7 +944,7 @@ function renderCapes() {
     if (dataUrl) { const c = el('canvas', { width: 10, height: 16 }); drawCapeThumb(c, dataUrl); t.append(c); }
     else t.append(el('div', { className: 'none', textContent: '✕' }));
     t.append(label);
-    t.onclick = () => { pickedCape = id || null; refreshPreview(); };
+    t.onclick = () => { pickedCape = id || null; refreshPreview(); scheduleSkinSave(); };
     return t;
   };
   box.append(tile(null, 'Bez peleryny'));
@@ -958,9 +958,8 @@ function applySkinData(data) {
   renderCapes();
   refreshPreview();
   $('skin-hint').textContent = data.offline
-    ? 'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po kliknięciu „Zapisz zmiany” wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.'
+    ? 'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po wybraniu pliku wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.'
     : '';
-  $('btn-skin-reset').textContent = data.offline ? 'Przywróć domyślnego skina (komenda)' : 'Przywróć domyślnego skina';
   showCommand(data.offline ? data.command : null);
 }
 function ensurePreview() {
@@ -970,25 +969,24 @@ function ensurePreview() {
 }
 let skinSeq = 0;
 async function openSkin() {
-  if (skinData && (pickedSkin !== null || pickedCape !== undefined)) return; // wrócono na stronę z niezapisanymi zmianami
   ensurePreview();
   // ten sam gracz co ostatnio: zostawiamy to, co widać, i tylko po cichu sprawdzamy zmiany (nic nie przeskakuje)
   if (skinData && accountsState.active && skinData.name === accountsState.active.name) {
+    if (skinSaving || hasChanges()) return; // zmiany właśnie się zapisują
     const seq = ++skinSeq;
     L.getSkin().then((fresh) => {
-      if (seq !== skinSeq || page !== 'skin' || pickedSkin !== null || pickedCape !== undefined) return;
+      if (seq !== skinSeq || page !== 'skin' || hasChanges()) return;
       if (JSON.stringify(fresh) !== JSON.stringify(skinData)) applySkinData(fresh);
     }).catch(() => {});
     return;
   }
   const seq = ++skinSeq;
+  clearTimeout(skinSaveTimer);
   pickedSkin = null;
   pickedCape = undefined;
   skinData = null;
   $('skin-error').textContent = '';
-  $('skin-file').textContent = '';
   $('skin-status').textContent = 'Wczytywanie…';
-  $('btn-skin-save').disabled = true;
   $('capes').replaceChildren();
   $('skin-name').textContent = accountsState.active ? accountsState.active.name : '';
   try {
@@ -1003,7 +1001,7 @@ async function openSkin() {
     const fresh = await L.getSkin();
     if (seq !== skinSeq || page !== 'skin') return;
     // nie nadpisujemy, jeśli w międzyczasie wybrałeś inny skin albo pelerynę
-    if (!cached || (pickedSkin === null && pickedCape === undefined)) applySkinData(fresh);
+    if (!cached || !hasChanges()) applySkinData(fresh);
     $('skin-status').textContent = '';
   } catch (e) {
     $('skin-status').textContent = '';
@@ -1021,62 +1019,64 @@ $('btn-skin-pick').onclick = async () => {
     const f = await L.pickSkin();
     if (!f) return;
     pickedSkin = f;
-    $('skin-file').textContent = `nowy plik (${f.width}×${f.height}) – niezapisany`;
     refreshPreview();
+    scheduleSkinSave();
   } catch (e) { $('skin-error').textContent = cleanErr(e); }
 };
-for (const r of document.querySelectorAll('input[name=variant]')) r.onchange = refreshPreview;
+for (const r of document.querySelectorAll('input[name=variant]')) r.onchange = () => { refreshPreview(); scheduleSkinSave(); };
 
-$('btn-skin-save').onclick = async () => {
+/** Skin i peleryna zapisują się same chwilę po zmianie, tak jak ustawienia. */
+let skinSaveTimer = null;
+let skinSaving = false;
+function scheduleSkinSave() { clearTimeout(skinSaveTimer); skinSaveTimer = setTimeout(saveSkin, 600); }
+async function saveSkin() {
+  if (skinSaving || !hasChanges()) return; // zmiany z czasu zapisywania zapiszą się zaraz po nim
+  skinSaving = true;
+  ++skinSeq; // odpowiedź na wcześniejsze sprawdzanie nie może nadpisać tego zapisu
+  const owner = accountsState.active && accountsState.active.id;
+  const sameAccount = () => !!accountsState.active && accountsState.active.id === owner;
+  const status = (t) => { if (sameAccount()) $('skin-status').textContent = t; };
   $('skin-error').textContent = '';
-  $('btn-skin-save').disabled = true;
-  // zapamiętaj, co zmienić, zanim odświeżymy stan z serwera
-  const capeChanged = pickedCape !== undefined && pickedCape !== currentCapeId();
-  const wantCape = pickedCape;
+  // co zapisujemy – w trakcie można już wybrać coś nowego
+  const [file, model, cape] = [pickedSkin, variant(), effectiveCapeId()];
+  const capeChanged = cape !== currentCapeId();
+  const skinChanged = !!file || (!!skinData.dataUrl && model !== skinData.variant);
+  let failed = false;
   try {
-    if (pickedSkin || variant() !== skinData.variant) {
-      $('skin-status').textContent = skinData.offline ? 'Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund' : 'Zapisywanie skina…';
-      // zmiana samego modelu wymaga ponownego wysłania obecnego skina
-      skinData = pickedSkin ? await L.setSkin(pickedSkin.path, variant()) : await L.setSkin(null, variant());
+    if (skinChanged) {
+      status(skinData.offline ? 'Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund' : 'Zapisywanie skina…');
+      const d = await L.setSkin(file ? file.path : null, model); // zmiana samego modelu wysyła ponownie obecnego skina
+      if (!sameAccount()) return;
+      skinData = { ...d, variant: model };
+      if (pickedSkin === file) pickedSkin = null;
     }
     if (capeChanged) {
-      $('skin-status').textContent = 'Zapisywanie peleryny…';
-      skinData = await L.setCape(wantCape);
+      status('Zapisywanie peleryny…');
+      const d = await L.setCape(cape);
+      if (!sameAccount()) return;
+      skinData = { ...d, variant: skinData.variant, capes: d.capes.map((c) => ({ ...c, active: c.id === cape })) };
+      if (pickedCape === (cape || null)) pickedCape = undefined;
     }
+    toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę' : 'Zapisano skina');
+    showCommand(skinData.offline ? skinData.command : null, skinChanged);
+  } catch (e) {
+    if (!sameAccount()) return;
+    // nie udało się: wracamy do tego, co jest naprawdę ustawione
+    failed = true;
     pickedSkin = null;
     pickedCape = undefined;
-    $('skin-file').textContent = '';
     setVariant(skinData.variant);
-    renderCapes();
-    refreshPreview();
-    if (skinData.offline) {
-      $('skin-status').textContent = '';
-      showCommand(skinData.command, true);
-    } else {
-      $('skin-status').textContent = '✔ Zapisano! Wejdź ponownie na serwer, żeby zobaczyć zmiany w grze.';
-      showCommand(null);
-    }
-  } catch (e) {
-    $('skin-status').textContent = '';
     $('skin-error').textContent = cleanErr(e);
-    $('btn-skin-save').disabled = !hasChanges();
+  } finally {
+    skinSaving = false;
+    if (sameAccount()) {
+      status('');
+      renderCapes();
+      refreshPreview();
+    }
+    if (!failed && hasChanges()) scheduleSkinSave();
   }
-};
-$('btn-skin-reset').onclick = async (e) => {
-  e.preventDefault();
-  if (!await askConfirm('Przywrócić domyślnego skina (Steve/Alex)?', { ok: 'Przywróć' })) return;
-  $('skin-error').textContent = '';
-  try {
-    const r = await L.resetSkin();
-    skinData = r;
-    pickedSkin = null;
-    $('skin-file').textContent = '';
-    setVariant(skinData.variant);
-    refreshPreview();
-    if (skinData.offline) { $('skin-status').textContent = ''; showCommand(r.command, true); }
-    else $('skin-status').textContent = '✔ Przywrócono domyślnego skina.';
-  } catch (err) { $('skin-error').textContent = cleanErr(err); }
-};
+}
 
 // ---------- granie ----------
 function updatePlayButton() {

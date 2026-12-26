@@ -11,6 +11,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 ## 0.14.1
 - Okno logowania: wszystkie przyciski widoczne od razu, bez przewijania, także przy zapamiętanym koncie i w małym oknie
 - Strona skina bez paska przewijania
+- Skin, jego rodzaj i peleryna zapisują się same zaraz po zmianie, tak jak ustawienia
 
 ## 0.14.0 – 26.12.2026
 - Launcher napisany od nowa w języku Rust, z tym samym wyglądem i tymi samymi funkcjami

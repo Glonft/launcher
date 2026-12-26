@@ -276,25 +276,22 @@ details { margin-top: 14px; }
 summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 
 /* skin */
-.skin-panel { padding-top: 22px; scrollbar-width: none; }
+.skin-panel { display: flex; flex-direction: column; padding-top: 22px; padding-bottom: 22px; scrollbar-width: none; }
 .skin-panel::-webkit-scrollbar { display: none; }
-.skin-panel > .hint:empty, .skin-panel > .error:empty { display: none; }
 .skin-layout { display: flex; gap: 22px; flex: 1 0 auto; }
-.viewer-col { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; top: 18px; }
+.viewer-col { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 /* nick jak w grze: pikselowa czcionka (Monocraft, licencja OFL) w prostej ramce */
 @font-face { font-family: Monocraft; src: url("fonts/monocraft.woff2") format("woff2"); }
 .skin-nick { max-width: 260px; padding: 9px 12px; border-radius: 0; background: rgba(255, 255, 255, .05); color: #a3a9bb; font: 400 18px/22px Monocraft, ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skin-nick:empty { visibility: hidden; }
 /* podgląd zmniejsza się w niskim oknie, żeby strona mieściła się bez przewijania */
-.skin-viewer { width: 280px; height: clamp(200px, 100vh - 285px, 330px); display: flex; align-items: center; justify-content: center; cursor: grab; }
+.skin-viewer { width: 280px; height: clamp(200px, 100vh - 205px, 330px); display: flex; align-items: center; justify-content: center; cursor: grab; }
 .skin-viewer canvas { width: auto !important; height: 100% !important; }
 .skin-viewer canvas.preview-2d { max-height: 240px; image-rendering: pixelated; cursor: default; }
 .viewer-hint { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--muted-2); }
 .skin-controls { flex: 1; min-width: 0; }
 .skin-controls > h3:first-child { margin-top: 0; }
-.danger-link { display: inline-block; margin-top: 2px; }
 .skin-controls .row { align-items: center; margin-bottom: 8px; gap: 12px; }
-.danger-link { color: #ff9aa8; }
 .capes { display: flex; flex-wrap: wrap; gap: 8px; }
 .cape { width: 64px; padding: 6px 4px; border-radius: 10px; border: 2px solid var(--line); background: var(--inner); cursor: pointer; text-align: center; font-size: 11px; color: var(--muted-2); }
 .cape canvas { width: 30px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
