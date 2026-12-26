@@ -276,15 +276,19 @@ details { margin-top: 14px; }
 summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 
 /* skin */
-.skin-panel { padding-top: 22px; }
+.skin-panel { padding-top: 22px; scrollbar-width: none; }
+.skin-panel::-webkit-scrollbar { display: none; }
+.skin-panel > .hint:empty, .skin-panel > .error:empty { display: none; }
 .skin-layout { display: flex; gap: 22px; flex: 1 0 auto; }
 .viewer-col { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; top: 18px; }
 /* nick jak w grze: pikselowa czcionka (Monocraft, licencja OFL) w prostej ramce */
 @font-face { font-family: Monocraft; src: url("fonts/monocraft.woff2") format("woff2"); }
 .skin-nick { max-width: 260px; padding: 9px 12px; border-radius: 0; background: rgba(255, 255, 255, .05); color: #a3a9bb; font: 400 18px/22px Monocraft, ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skin-nick:empty { visibility: hidden; }
-.skin-viewer { width: 280px; height: 330px; display: flex; align-items: center; justify-content: center; cursor: grab; }
-.skin-viewer canvas.preview-2d { width: 120px; height: 240px; image-rendering: pixelated; cursor: default; }
+/* podgląd zmniejsza się w niskim oknie, żeby strona mieściła się bez przewijania */
+.skin-viewer { width: 280px; height: clamp(200px, 100vh - 285px, 330px); display: flex; align-items: center; justify-content: center; cursor: grab; }
+.skin-viewer canvas { width: auto !important; height: 100% !important; }
+.skin-viewer canvas.preview-2d { max-height: 240px; image-rendering: pixelated; cursor: default; }
 .viewer-hint { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--muted-2); }
 .skin-controls { flex: 1; min-width: 0; }
 .skin-controls > h3:first-child { margin-top: 0; }
@@ -823,9 +827,9 @@ input, select, textarea { transition: border-color .15s ease; }
 .login-x { position: absolute; right: 14px; top: 14px; width: 32px; height: 32px; padding: 0; border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--muted-2); display: flex; align-items: center; justify-content: center; z-index: 2; }
 .login-x:hover { color: var(--text); background: rgba(255, 255, 255, .12); filter: none; }
 .remembered { position: relative; align-self: center; margin: 2px 0; }
-.rem-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 18px 8px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); color: var(--text); }
+.rem-pick { display: flex; align-items: center; gap: 10px; padding: 6px 20px 6px 6px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); color: var(--text); }
 .rem-pick:hover { border-color: var(--accent-line); filter: none; }
-.rem-img { width: 52px; height: 52px; border-radius: 10px; background: var(--chip) center / cover no-repeat; image-rendering: pixelated; }
+.rem-img { width: 36px; height: 36px; border-radius: 9px; background: var(--chip) center / cover no-repeat; image-rendering: pixelated; }
 .rem-pick b { font-size: 14px; }
 .rem-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: #2a2a31; border: 1px solid rgba(255, 255, 255, .14); color: var(--muted-2); display: flex; align-items: center; justify-content: center; }
 .rem-x svg { width: 10px; height: 10px; }
@@ -910,6 +914,26 @@ body.no-anim .log-wrap { transition: none; }
 .login-panel::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .login-panel .login-logo { width: 46px; height: 46px; }
 .login-panel > .hint { margin-bottom: 10px; }
+/* wszystkie przyciski logowania widoczne bez przewijania: okno mieści się pod paskiem tytułu,
+   a w niskim oknie launchera znikają ozdoby i zmniejszają się odstępy */
+.overlay.login { padding: 44px 0 10px; }
+.overlay.login > .login-panel { max-height: 100%; }
+@media (max-height: 680px) {
+  .lv:has(> .remembered:not(.hidden)) > .login-logo { display: none; }
+  .lv:has(> .remembered:not(.hidden)) { gap: 7px; }
+  .lv:has(> .remembered:not(.hidden)) .divider { margin: 10px 0; }
+}
+@media (max-height: 590px) {
+  .overlay.login > .login-panel { padding: 14px 24px 12px; }
+  .overlay.login .lv { gap: 6px; }
+  .overlay.login .lv > .login-logo { display: none; }
+  .overlay.login .lv > .hint { margin: 0 0 2px; }
+  .overlay.login .lv .divider { margin: 8px 0; }
+  .overlay.login .lv input:not([type=checkbox]) { padding-top: 8px; padding-bottom: 8px; }
+  .overlay.login .lv .primary, .overlay.login .lv .ms-btn { padding-top: 8px; padding-bottom: 8px; }
+  .overlay.login .lv .login-foot { margin-top: 2px; }
+  .lv:has(> .remembered:not(.hidden)) > .hint { display: none; }
+}
 
 /* okno potwierdzenia */
 .ask-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .18s ease; -webkit-app-region: no-drag; }
