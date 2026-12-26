@@ -12,6 +12,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Launcher napisany od nowa w języku Rust, z tym samym wyglądem i tymi samymi funkcjami
 - Instalator jest około 9 razy mniejszy
 - Ustawienia, zalogowane konta i pliki gry zostają po aktualizacji (na Linuxie trzeba zalogować się ponownie)
+- Podgląd skina: kółko myszy nie przybliża już postaci
 
 ## 0.13.1 – 26.12.2026
 - Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
