@@ -174,11 +174,11 @@ class Rig {
       for (const k of ['rightArm', 'leftArm']) parts[k].forEach((b) => b.syncUV());
     }
     // nogi: ugięte kolana, a stopa wyrównana do podłogi
-    const [q, f] = [p.crouch, p.hips];
-    curves.leg.build((y) => 2 * q * (1 - ease(y, -1.8, 1.8)) - (q + f) * (1 - ease(y, -5, -3.2)), 7);
+    const q = p.crouch;
+    curves.leg.build((y) => 2 * q * (1 - ease(y, -1.8, 1.8)) - q * (1 - ease(y, -5, -3.2)), 7);
     const foot = curves.leg.at(-6);
     const hip = curves.leg.at(6);
-    const thigh = f - q;
+    const thigh = -q;
     const [dy, dz] = [foot.y - hip.y, foot.z - hip.z];
     const side = -Math.asin(p.side / 12);
     for (const k of ['rightLeg', 'leftLeg']) {
@@ -200,7 +200,7 @@ class Rig {
     const { quaternion } = skin.body;
     const euler = skin.body.rotation.clone();
     /** Przypina część ciała do pleców na wysokości y (0 = szyja, −12 = biodra). */
-    const attach = (part, x, y, z, drop = 0) => {
+    const attach = (part, x, y, z, lift = 0) => {
       const c = curves.spine.at(6 + Math.min(0, y));
       const turn = quaternion.clone().setFromEuler(euler.set(0, p.twist, 0));
       turn.multiply(quaternion.clone().setFromEuler(euler.set(c.a, 0, 0)));
@@ -208,7 +208,7 @@ class Rig {
       const axis = quaternion.clone().setFromEuler(euler.set(0, twist(6 + Math.min(0, y)), 0));
       const centre = part.position.clone().set(0, (c.y - root.y) * skin.body.scale.y + Math.max(0, y), c.z - root.z).applyQuaternion(axis);
       part.position.add(centre);
-      part.position.y += -12 + drop;
+      part.position.y += -12 + lift;
       part.quaternion.premultiply(turn);
     };
     skin.head.rotation.set(...p.head);
@@ -219,7 +219,7 @@ class Rig {
       const elbow = arm[3];
       curves[k].build((y) => elbow * (1 - ease(y, -1.6, 2)), 7);
       parts[k].forEach((b) => b.bend(curves[k]));
-      attach(skin[k], 5 * s, -2, 0, p.shrug);
+      attach(skin[k], 5 * s, -2, 0);
     }
     player.cape.rotation.set(p.cape, Math.PI, 0);
     attach(player.cape, 0, 0, -2, 8);
@@ -229,7 +229,7 @@ class Rig {
 // Każdy gest zwraca odchylenie od zwykłego stania; na początku i na końcu wszystko jest zerem,
 // więc postać zawsze płynnie wchodzi w gest i wraca do stania. side = 1 albo -1 (od której strony zaczyna).
 // Ręce: [w przód, do środka, na bok, łokieć]. spine = zgięcie pleców, twist = skręt barków,
-// hips = biodra w przód, shift = biodra na bok, crouch = ugięcie kolan, shrug = uniesienie barków.
+// shift = biodra na bok.
 const GESTURES = {
   /** Patrzenie na ręce: obie w górę przed siebie, najpierw jedna, potem druga przed oczami. */
   hands: {
@@ -271,28 +271,6 @@ const GESTURES = {
         spine: 0.09 * lookR + 0.04 * lookL,
         twist: -0.1 * lookR + 0.12 * lookL,
         shift: 0.4 * lookR - 0.4 * lookL,
-      };
-    },
-  },
-  /** Złączone rączki i nieśmiałe, miękkie kołysanie: biodra, plecy i głowa ruszają się jedno za drugim. */
-  shy: {
-    time: 8.6,
-    pose(t, side) {
-      const clasp = hold(t, 0.1, 1.3, 7.0, 8.4);
-      const on = hold(t, 0.9, 2.1, 6.2, 7.5);
-      const wave = (late) => Math.sin((t - 0.9 - late) * 3.3) * on;
-      const swing = Math.sin((t - 0.9) * 1.65) * on * side; // dwa razy wolniej, na boki
-      const bob = (0.5 - 0.5 * Math.cos((t - 0.9) * 6.6)) * on; // kolana sprężynują przy każdym kołysnięciu
-      return {
-        head: [0.1 * on - 0.16 * wave(0.45), 0.14 * swing, 0.17 * swing],
-        right: [-0.3 * clasp + 0.07 * wave(0.3), 0.84 * clasp, 0.03 * clasp, -1.08 * clasp],
-        left: [-0.3 * clasp + 0.07 * wave(0.3), -0.84 * clasp, -0.03 * clasp, -1.08 * clasp],
-        spine: 0.05 * on + 0.24 * wave(0.2),
-        twist: 0.16 * swing,
-        hips: -0.09 * wave(0),
-        shift: -0.7 * swing,
-        crouch: 0.1 * on + 0.16 * bob,
-        shrug: 0.35 * on,
       };
     },
   },
@@ -346,7 +324,7 @@ class IdleWithGestures {
     // powolne, nierówne kołysanie, żeby postać nie stała jak posąg
     const sway = Math.sin(this.time * 0.55) * 0.6 + Math.sin(this.time * 0.93 + 1.3) * 0.4;
     const g = {
-      head: [0, 0, 0], right: [0, 0, 0, 0], left: [0, 0, 0, 0], spine: 0, twist: 0, hips: 0, shift: 0, crouch: 0, shrug: 0,
+      head: [0, 0, 0], right: [0, 0, 0, 0], left: [0, 0, 0, 0], spine: 0, twist: 0, shift: 0,
       ...(this.gesture ? GESTURES[this.gesture].pose(this.t, this.side) : null),
     };
     skin.body.scale.set(1 + 0.02 * b, 1 + 0.035 * b, 1 + 0.09 * b); // klatka piersiowa się unosi i rozszerza
@@ -356,10 +334,8 @@ class IdleWithGestures {
       leftArm: [g.left[0], g.left[1], g.left[2] + 0.05 + 0.06 * arms, g.left[3] - 0.1],
       spine: g.spine - 0.02 * b,
       twist: g.twist + 0.02 * sway,
-      hips: g.hips,
       side: g.shift + 0.22 * sway,
-      crouch: g.crouch + 0.03,
-      shrug: g.shrug,
+      crouch: 0.03,
       cape: 0.18 + 0.035 * arms + 0.5 * Math.max(0, g.spine),
     });
   }
