@@ -3,3 +3,6 @@ dist/
 renderer/vendor/
 build/release-notes.md
 secrets.json
+build/slug.txt
+src-tauri/target/
+src-tauri/gen/

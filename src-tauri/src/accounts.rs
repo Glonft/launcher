@@ -1,0 +1,357 @@
+//! Konta zapisane w accounts.json (format wspólny z wersją Electron):
+//! { active, loggedOut?, list: [ {id:"offline:nick",type:"offline",name}, {id:"melina:nick",type:"melina",name,remember,token,tokenEnc},
+//!   {id:"ms:<uuid>",type:"microsoft",name,uuid,refresh,encrypted} ] }
+use crate::crypt::Vault;
+use crate::ctx::*;
+use crate::msauth::{self, McSession, MsApp};
+use crate::re;
+use crate::util::*;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+pub struct Accounts {
+    file: PathBuf,
+    vault: Vault,
+    auth_url: String,
+    lock: Mutex<()>,
+    sessions: tokio::sync::Mutex<HashMap<String, (Instant, McSession)>>,
+}
+
+/// Dane konta potrzebne do uruchomienia gry.
+pub struct LaunchAuth {
+    pub name: String,
+    pub uuid: String,
+    pub token: String,
+    pub xuid: String,
+    pub client_token: String,
+    pub user_type: &'static str,
+}
+
+pub const RELOGIN: &str = "Sesja wygasła – zaloguj się ponownie.";
+
+struct Data {
+    active: Option<String>,
+    logged_out: bool,
+    list: Vec<Value>,
+}
+impl Data {
+    fn active(&self) -> Option<&Value> {
+        if self.logged_out {
+            return None;
+        }
+        self.by_id(self.active.as_deref()).or(self.list.first())
+    }
+    fn by_id(&self, id: Option<&str>) -> Option<&Value> {
+        self.list.iter().find(|a| id.is_some() && a["id"].as_str() == id)
+    }
+}
+fn public(a: Option<&Value>) -> Value {
+    a.map(|a| json!({ "id": a["id"], "type": a["type"], "name": a["name"] })).unwrap_or(Value::Null)
+}
+
+impl Accounts {
+    pub fn new(dir: PathBuf, auth_url: &str) -> Self {
+        let s = Accounts {
+            file: dir.join("accounts.json"),
+            vault: Vault::new(&dir),
+            auth_url: auth_url.trim_end_matches('/').into(),
+            lock: Mutex::new(()),
+            sessions: Default::default(),
+        };
+        s.migrate();
+        // „Zapamiętaj mnie” odznaczone → po ponownym uruchomieniu znowu ekran logowania
+        let mut d = s.read();
+        if d.by_id(d.active.as_deref()).is_some_and(|a| a["remember"] == false) && !d.logged_out {
+            d.logged_out = true;
+            let _ = s.write(&d);
+        }
+        s
+    }
+
+    /// Wersje <0.4 trzymały jedno konto w account.json
+    fn migrate(&self) {
+        let old = self.file.with_file_name("account.json");
+        if self.file.exists() {
+            return;
+        }
+        let Some(Value::Object(mut a)) = read_json(&old) else { return };
+        let id = if a.get("type").is_some_and(|t| t == "microsoft") {
+            format!("ms:{}", text(&a["uuid"]))
+        } else {
+            format!("offline:{}", text(a.get("name").unwrap_or(&Value::Null)).to_lowercase())
+        };
+        a.insert("id".into(), json!(id));
+        if self.write(&Data { active: Some(id), logged_out: false, list: vec![Value::Object(a)] }).is_ok() {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    fn read(&self) -> Data {
+        let j = read_json(&self.file).unwrap_or(Value::Null);
+        Data { active: j["active"].as_str().map(Into::into), logged_out: truthy(&j["loggedOut"]), list: arr(&j["list"]).to_vec() }
+    }
+    fn write(&self, d: &Data) -> Res<()> {
+        let mut j = json!({ "active": d.active, "list": d.list });
+        if d.logged_out {
+            j["loggedOut"] = json!(true);
+        }
+        write_atomic(&self.file, j.to_string().as_bytes())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.file, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(())
+    }
+    fn update(&self, f: impl FnOnce(&mut Data) -> Res<()>) -> Res<Value> {
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut d = self.read();
+        f(&mut d)?;
+        self.write(&d)?;
+        Ok(Self::view(&d))
+    }
+    fn upsert(&self, acc: Value) -> Res<Value> {
+        self.update(|d| {
+            d.list.retain(|a| a["id"] != acc["id"]);
+            d.active = acc["id"].as_str().map(Into::into);
+            d.list.push(acc);
+            d.logged_out = false;
+            Ok(())
+        })
+    }
+
+    fn view(d: &Data) -> Value {
+        // po wylogowaniu: ostatnie konto do szybkiego ponownego logowania
+        let last = if d.logged_out { d.by_id(d.active.as_deref()) } else { None };
+        json!({ "active": public(d.active()), "remembered": public(last), "list": d.list.iter().map(|a| public(Some(a))).collect::<Vec<_>>() })
+    }
+    /// Publiczny widok (bez tokenów).
+    pub fn state(&self) -> Value {
+        Self::view(&self.read())
+    }
+    fn active_raw(&self) -> Option<Value> {
+        self.read().active().cloned()
+    }
+
+    // ---------- konto serwera (panel) ----------
+
+    async fn api(&self, p: &str, body: Value) -> Res<Value> {
+        if self.auth_url.is_empty() {
+            return Err("Logowanie kontem serwera jest niedostępne w tej wersji.".into());
+        }
+        let r = http().post(format!("{}/api/auth/{p}", self.auth_url)).json(&body).timeout(Duration::from_secs(12)).send().await
+            .map_err(|_| "Brak połączenia z serwerem logowania. Sprawdź internet i spróbuj ponownie.".to_string())?;
+        let status = r.status();
+        let j: Value = r.json().await.unwrap_or_else(|_| json!({}));
+        if !status.is_success() {
+            return Err(j["error"].as_str().map(Into::into).unwrap_or_else(|| format!("Błąd serwera logowania ({}).", status.as_u16())));
+        }
+        Ok(j)
+    }
+    fn save_server(&self, r: &Value, remember: bool) -> Res<Value> {
+        let (Some(nick), Some(token)) = (r["nick"].as_str(), r["token"].as_str()) else { return Err("Błąd serwera logowania (pusta odpowiedź).".into()) };
+        let (token, enc) = self.vault.encrypt(token);
+        self.upsert(json!({ "id": format!("melina:{}", nick.to_lowercase()), "type": "melina", "name": nick, "remember": remember, "token": token, "tokenEnc": enc }))
+    }
+    pub async fn login_server(&self, nick: &str, password: &str, remember: bool) -> Res<Value> {
+        self.save_server(&self.api("login", json!({ "nick": nick, "password": password })).await?, remember)
+    }
+    pub async fn register_server(&self, nick: &str, email: &str, password: &str, remember: bool) -> Res<Value> {
+        self.save_server(&self.api("register", json!({ "nick": nick, "email": email, "password": password })).await?, remember)
+    }
+    pub async fn forgot(&self, who: &str) -> Res<Value> {
+        self.api("forgot", json!({ "who": who })).await
+    }
+    fn server_token(&self, a: &Value) -> Res<String> {
+        let t = a["token"].as_str().ok_or(RELOGIN)?;
+        if truthy(&a["tokenEnc"]) { self.vault.decrypt(t).ok_or_else(|| RELOGIN.into()) } else { Ok(t.into()) }
+    }
+    /// E-mail aktywnego konta serwera (null dla innych kont).
+    pub async fn my_email(&self) -> Res<Value> {
+        match self.active_raw() {
+            Some(a) if a["type"] == "melina" => Ok(self.api("me", json!({ "token": self.server_token(&a)? })).await?["email"].take()),
+            _ => Ok(Value::Null),
+        }
+    }
+    pub async fn change_email(&self, email: &str) -> Res<Value> {
+        match self.active_raw() {
+            Some(a) if a["type"] == "melina" => Ok(self.api("email", json!({ "token": self.server_token(&a)?, "email": email })).await?["email"].take()),
+            _ => Err("Zmiana e-maila działa tylko dla konta serwera (logowanie nickiem i hasłem).".into()),
+        }
+    }
+
+    /// Przed startem gry: „bilet” na serwerze logowania (nick + IP na 10 minut), dzięki któremu mod na serwerze
+    /// gry wie, że to naprawdę Ty.
+    pub async fn game_ticket(&self) -> Res<Option<Value>> {
+        let Some(a) = self.active_raw().filter(|_| !self.auth_url.is_empty()) else { return Ok(None) };
+        match a["type"].as_str() {
+            Some("melina") => {
+                let r = match self.server_token(&a) {
+                    Ok(t) => self.api("ticket", json!({ "token": t })).await,
+                    Err(e) => Err(e),
+                };
+                match r {
+                    Err(e) if e.contains("wygasła") => {
+                        let _ = self.logout().await;
+                        Err(RELOGIN.into())
+                    }
+                    r => r.map(Some),
+                }
+            }
+            Some("microsoft") => {
+                let s = self.ms_session(&a).await?;
+                self.api("premium", json!({ "mcToken": s.token })).await.map(Some)
+            }
+            _ => Ok(None), // dawne konto „sam nick” – bez biletu
+        }
+    }
+
+    // ---------- lista kont ----------
+
+    pub fn select(&self, id: &str) -> Res<Value> {
+        self.update(|d| {
+            let a = d.by_id(Some(id)).ok_or("Nie ma takiego konta.")?;
+            if a["type"] == "melina" && !truthy(&a["token"]) {
+                return Err("Podaj hasło, żeby zalogować się na to konto.".into());
+            }
+            d.active = Some(id.into());
+            d.logged_out = false;
+            Ok(())
+        })
+    }
+    /// „Wyloguj”: konta zostają zapamiętane, ale launcher wraca do ekranu logowania.
+    pub async fn logout(&self) -> Res<Value> {
+        let mut token = None;
+        let st = self.update(|d| {
+            let id = d.active.clone();
+            if let Some(a) = d.list.iter_mut().find(|a| id.is_some() && a["id"].as_str() == id.as_deref() && a["type"] == "melina") {
+                token = self.server_token(a).ok();
+                a["token"] = Value::Null;
+            }
+            d.logged_out = true;
+            Ok(())
+        })?;
+        if let Some(t) = token.filter(|_| !self.auth_url.is_empty()) {
+            // token unieważniamy też na serwerze, w tle
+            let req = http().post(format!("{}/api/auth/logout", self.auth_url)).json(&json!({ "token": t })).timeout(Duration::from_secs(12)).send();
+            tokio::spawn(req);
+        }
+        Ok(st)
+    }
+    pub fn remove(&self, id: &str) -> Res<Value> {
+        self.update(|d| {
+            d.list.retain(|a| a["id"] != id);
+            if d.active.as_deref() == Some(id) {
+                d.active = d.list.first().and_then(|a| a["id"].as_str()).map(Into::into);
+            }
+            Ok(())
+        })
+    }
+    pub fn add_offline(&self, name: &str) -> Res<Value> {
+        let name = name.trim();
+        if !re!(r"^[A-Za-z0-9_]{3,16}$").is_match(name) {
+            return Err("Nick: 3–16 znaków, tylko litery, cyfry i _".into());
+        }
+        self.upsert(json!({ "id": format!("offline:{}", name.to_lowercase()), "type": "offline", "name": name }))
+    }
+
+    // ---------- Microsoft ----------
+
+    pub async fn add_microsoft(&self, code: &str) -> Res<Value> {
+        let s = msauth::login(&MsApp::from_config(), code).await?;
+        let id = format!("ms:{}", s.uuid);
+        let (refresh, enc) = self.vault.encrypt(&s.refresh);
+        let st = self.upsert(json!({ "id": id, "type": "microsoft", "name": s.name, "uuid": s.uuid, "refresh": refresh, "encrypted": enc }))?;
+        self.sessions.lock().await.insert(id, (Instant::now(), s));
+        Ok(st)
+    }
+
+    /// Token Minecrafta jest ważny 24 h, więc trzymamy go w pamięci do 20 h – bez logowania przy każdym otwarciu skina.
+    /// Blokada na czas odświeżania: dwa równoległe odświeżenia zużyłyby ten sam jednorazowy token.
+    async fn ms_session(&self, a: &Value) -> Res<McSession> {
+        let id = text(&a["id"]);
+        let mut cache = self.sessions.lock().await;
+        if let Some((at, s)) = cache.get(&id) {
+            if at.elapsed() < Duration::from_secs(20 * 3600) {
+                return Ok(s.clone());
+            }
+        }
+        // świeży odczyt: poprzednie odświeżenie mogło już zapisać nowy token
+        let a = self.read().by_id(Some(&id)).cloned().ok_or("Nie ma takiego konta.")?;
+        let expired = |e: String| format!("Sesja konta Microsoft wygasła – usuń konto {} i dodaj je ponownie. ({e})", text(&a["name"]));
+        let raw = text(&a["refresh"]);
+        let tok = if truthy(&a["encrypted"]) { self.vault.decrypt(&raw).ok_or_else(|| expired("nie można odczytać zapisanego tokenu".into()))? } else { raw };
+        let s = msauth::refresh(&MsApp::from_config(), &tok).await.map_err(expired)?;
+        let (refresh, enc) = self.vault.encrypt(&s.refresh);
+        self.update(|d| {
+            // bez zmiany aktywnego konta
+            if let Some(x) = d.list.iter_mut().find(|x| x["id"] == *id) {
+                x["name"] = json!(s.name);
+                x["refresh"] = json!(refresh);
+                x["encrypted"] = json!(enc);
+            }
+            Ok(())
+        })?;
+        cache.insert(id, (Instant::now(), s.clone()));
+        Ok(s)
+    }
+
+    pub async fn launch_auth(&self) -> Res<LaunchAuth> {
+        let a = self.active_raw().ok_or("Najpierw dodaj konto.")?;
+        if a["type"] == "microsoft" {
+            let s = self.ms_session(&a).await?;
+            return Ok(LaunchAuth { name: s.name, uuid: s.uuid, token: s.token, xuid: s.xuid, client_token: uuid::Uuid::new_v4().to_string(), user_type: "msa" });
+        }
+        Ok(offline_auth(&text(&a["name"])))
+    }
+    /// Zapomina sesję aktywnego konta (np. gdy serwer odrzucił token).
+    pub async fn forget_session(&self) {
+        if let Some(a) = self.active_raw() {
+            self.sessions.lock().await.remove(&text(&a["id"]));
+        }
+    }
+    /// Token API Minecraft aktywnego konta Microsoft (do zmiany skina).
+    pub async fn minecraft_token(&self) -> Res<String> {
+        let a = self.active_raw().ok_or("Najpierw dodaj konto.")?;
+        if a["type"] != "microsoft" {
+            return Err("Zmiana skina w launcherze działa na razie tylko dla kont Microsoft (premium).".into());
+        }
+        Ok(self.ms_session(&a).await?.token)
+    }
+}
+
+/// UUID v3 z nicku (przestrzeń DNS) – tak samo liczył go minecraft-launcher-core.
+pub fn offline_auth(name: &str) -> LaunchAuth {
+    let u = uuid::Uuid::new_v3(&uuid::Uuid::NAMESPACE_DNS, name.as_bytes()).to_string();
+    LaunchAuth { name: name.into(), uuid: u.clone(), token: u.clone(), xuid: u.clone(), client_token: u, user_type: "mojang" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn konta_z_electrona() {
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("accounts.json"), r#"{"active":"melina:ala","list":[{"id":"offline:jan","type":"offline","name":"Jan"},{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t","tokenEnc":false}]}"#).unwrap();
+        let a = Accounts::new(d.clone(), "");
+        assert_eq!(a.state()["active"], json!({ "id": "melina:ala", "type": "melina", "name": "Ala" }));
+        a.select("offline:jan").unwrap();
+        assert!(a.select("offline:x").is_err());
+        assert!(a.add_offline("z").is_err());
+        assert_eq!(a.add_offline(" Ola_1 ").unwrap()["active"]["id"], "offline:ola_1");
+        assert_eq!(a.remove("offline:ola_1").unwrap()["active"]["id"], "offline:jan");
+        a.select("melina:ala").unwrap();
+        let st = tokio::runtime::Runtime::new().unwrap().block_on(a.logout()).unwrap();
+        assert_eq!((&st["active"], &st["remembered"]["name"]), (&Value::Null, &json!("Ala")));
+        assert!(a.select("melina:ala").is_err()); // po wylogowaniu trzeba podać hasło
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn uuid_offline() {
+        // wartość z uuid.v3('Steve', uuid.v3.DNS) w Node
+        assert_eq!(offline_auth("Steve").uuid, "e9df5bd1-28bb-31c6-8eb0-4ad41f47d874");
+    }
+}

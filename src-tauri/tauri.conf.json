@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MelinaSMP Launcher",
+  "mainBinaryName": "melinasmp-launcher",
+  "version": "../package.json",
+  "identifier": "pl.glonft.launcher",
+  "build": {
+    "frontendDist": "../renderer"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": { "csp": null, "capabilities": ["main"] }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage"],
+    "publisher": "Zelek",
+    "copyright": "Copyright © 2026 Zelek",
+    "category": "Game",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": ["Polish", "English"]
+      }
+    }
+  }
+}

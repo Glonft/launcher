@@ -922,3 +922,5 @@ body.no-anim .log-wrap { transition: none; }
 .danger-btn { background: #c4314b !important; color: #fff !important; }
 body.no-anim .ask-overlay, body.no-anim .ask-box { transition: none; }
 .ask-box button:focus-visible { outline: none; box-shadow: none; }
+/* wersja Rust na Linuksie: WebKitGTK rysuje listy wyboru systemowo (białe tło) – klasę dodaje src-tauri/src/bridge.js */
+.webkitgtk select { -webkit-appearance: none; appearance: none; }

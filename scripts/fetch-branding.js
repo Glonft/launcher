@@ -21,6 +21,14 @@ function applyName(raw) {
     if (t && t.artifactName) t.artifactName = t.artifactName.replace(/^MelinaSMP-Launcher/, slug);
   }
   fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
+  // wersja Rust (Tauri): nazwa programu, a nazwy plików wydania bierze scripts/release-files.js
+  const tauri = path.join(__dirname, '..', 'src-tauri', 'tauri.conf.json');
+  if (fs.existsSync(tauri)) {
+    const t = JSON.parse(fs.readFileSync(tauri, 'utf8'));
+    t.productName = name;
+    fs.writeFileSync(tauri, JSON.stringify(t, null, 2) + '\n');
+  }
+  fs.writeFileSync(path.join(__dirname, '..', 'build', 'slug.txt'), slug);
   console.log(`Nazwa z panelu: „${name}” (pliki: ${slug}-…)`);
 }
 

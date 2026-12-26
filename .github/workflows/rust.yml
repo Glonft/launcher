@@ -1,0 +1,145 @@
+# Wersja Rust (Tauri): testy i pliki do ręcznego sprawdzenia. NIC NIE WYDAJE – wydania robi release.yml.
+# Gotowy instalator: zakładka Actions → ostatnie uruchomienie → Artifacts.
+name: Rust (wersja testowa)
+
+on:
+  push:
+    branches: ['claude/launcher-rust*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, bundle: nsis }
+          - { os: ubuntu-22.04, bundle: appimage }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test
+      - name: Nazwa i ikona launchera z panelu
+        run: node scripts/fetch-branding.js || echo "::warning::Nie udało się pobrać nazwy/ikony z panelu – zostają domyślne."
+      - run: npx tauri icon build/icon.png -o "$RUNNER_TEMP/icons" && cp "$RUNNER_TEMP"/icons/{32x32.png,128x128.png,128x128@2x.png,icon.ico} src-tauri/icons/
+      - name: Budowanie
+        env:
+          MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
+        run: npx tauri build --bundles ${{ matrix.bundle }}
+      - name: Testy
+        env:
+          MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
+        run: cd src-tauri && cargo test --release --lib
+      - name: Drugi instalator pod inną nazwą (test zmiany nazwy w panelu)
+        if: runner.os == 'Windows'
+        env:
+          MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
+        run: |
+          mkdir -p out inna
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
+          rm src-tauri/target/release/bundle/nsis/*-setup.exe
+          npx tauri bundle --bundles nsis --config '{"productName":"Inna Nazwa"}'
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe inna/inna-setup.exe
+          cp src-tauri/target/release/melinasmp-launcher.exe out/
+      - if: runner.os == 'Linux'
+        run: mkdir -p out && cp src-tauri/target/release/bundle/appimage/*.AppImage out/
+      - run: cp build/slug.txt out/slug.txt 2>/dev/null || echo MelinaSMP-Launcher > out/slug.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'czesc-${{ matrix.bundle }}', path: out, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with: { name: czesc-inna-nazwa, path: inna, retention-days: 3 }
+
+  pliki:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'czesc-[na][sp]*', path: out, merge-multiple: true }
+      - run: SLUG=$(cat out/slug.txt) && rm out/slug.txt && node scripts/release-files.js out "$SLUG" && cat out/update.json out/latest.yml
+      - uses: actions/upload-artifact@v4
+        with: { name: launcher-rust-test, path: out, retention-days: 30 }
+
+  przejscie-z-electrona:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, shared-key: tokeny }
+      - uses: actions/download-artifact@v5
+        with: { name: czesc-nsis, path: out }
+      - uses: actions/download-artifact@v5
+        with: { name: czesc-inna-nazwa, path: inna }
+      - name: Instalacja na wersję Electron, zmiana nazwy, odinstalowanie
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/ci/instalator.ps1 -Nowy (Get-ChildItem out/*-setup.exe).FullName -NowyInnaNazwa (Get-ChildItem inna/*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: zdjecie-windows, path: windows.png, if-no-files-found: ignore }
+      - name: Zapisane logowania – Electron i Rust czytają to samo
+        shell: bash
+        run: |
+          npm ci
+          export ELECTRON_USERDATA="$RUNNER_TEMP\\konta"
+          npx electron scripts/ci/electron-token.js zapisz "$ELECTRON_USERDATA"
+          ls -la "$ELECTRON_USERDATA"
+          (cd src-tauri && cargo test --lib token_z_electrona -- --ignored --nocapture)
+          npx electron scripts/ci/electron-token.js sprawdz "$ELECTRON_USERDATA"
+          test -f "$ELECTRON_USERDATA/ok.txt"
+
+  gra:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev xvfb libgl1-mesa-dri libopenal1
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, shared-key: gra }
+      - name: Programowy OpenGL dla Windows (maszyna CI nie ma karty graficznej)
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download --repo pal1000/mesa-dist-win --pattern 'mesa3d-*-release-msvc.7z' --output mesa.7z
+          7z x mesa.7z -omesa x64 > /dev/null
+          mkdir mesa-gl && cp mesa/x64/{opengl32.dll,libgallium_wgl.dll} mesa-gl/ && cp mesa/x64/dxil.dll mesa-gl/ || true
+          echo "MELINA_MESA=$(cygpath -w "$PWD/mesa-gl")" >> "$GITHUB_ENV"
+      - run: |
+          export MELINA_E2E_DIR="$RUNNER_TEMP/gra" GALLIUM_DRIVER=llvmpipe
+          cd src-tauri
+          if [ "$RUNNER_OS" = Linux ]; then X="xvfb-run -a -s '-screen 0 1280x800x24'"; fi
+          eval "$X cargo test --release --test gra -- --ignored --nocapture"
