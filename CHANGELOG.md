@@ -8,7 +8,7 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
-## 0.14.1
+## 0.14.1 – 26.12.2026
 - Okno logowania: wszystkie przyciski widoczne od razu, bez przewijania, także przy zapamiętanym koncie i w małym oknie
 - Strona skina bez paska przewijania
 - Skin, jego rodzaj i peleryna zapisują się same zaraz po zmianie, tak jak ustawienia
