@@ -8,7 +8,7 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
-## 0.13.1
+## 0.13.1 – 26.12.2026
 - Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
 - Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
 - Krótsza lista „Po uruchomieniu gry” w ustawieniach
