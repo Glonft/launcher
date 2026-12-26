@@ -165,7 +165,7 @@
     [/^Usunąć motyw „(.+)”\?$/, 'Delete theme “$1”?'],
     [/^Dostępna nowa wersja (\S+) – kliknij, aby pobrać$/, 'New version $1 available – click to download'],
     [/^Pobieranie aktualizacji… (\d+)%$/, 'Downloading update… $1%'],
-    [/^Gotowe – kliknij, aby uruchomić ponownie i zainstalować wersję (\S+)$/, 'Ready – click to restart and install version $1'],
+    [/^Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję$/, 'Click to restart and install the latest version'],
     [/^Wersja (\S+) pobrana do folderu Pobrane – kliknij, aby pokazać plik$/, 'Version $1 downloaded to Downloads – click to show the file'],
     [/^Dostępna wersja (\S+) – kliknij ikonę obok PL w górnym pasku\.$/, 'Version $1 available – click the icon next to PL in the top bar.'],
     [/^Wersja (\S+) pobrana – kliknij zieloną ikonę obok PL w górnym pasku\.$/, 'Version $1 downloaded – click the green icon next to PL in the top bar.'],

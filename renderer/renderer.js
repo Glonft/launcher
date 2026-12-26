@@ -1130,7 +1130,7 @@ function showUpdateButton(u) {
   const tip = {
     available: `Dostępna nowa wersja ${u.version || updKnown} – kliknij, aby pobrać`,
     downloading: `Pobieranie aktualizacji… ${pct}%`,
-    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : `Gotowe – kliknij, aby uruchomić ponownie i zainstalować wersję ${u.version}`,
+    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : 'Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję',
     error: 'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie',
   }[st];
   $('upd-tip').textContent = tip;
