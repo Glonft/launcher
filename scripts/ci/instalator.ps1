@@ -12,7 +12,11 @@ function Zdjecie($plik) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-  $i.Save((Join-Path (Get-Location) $plik)) }
+  $i.Save((Join-Path (Get-Location) $plik))
+  # mała kopia w logu – do podejrzenia bez pobierania plików z Actions
+  $m = New-Object System.IO.MemoryStream
+  (New-Object System.Drawing.Bitmap $i, 900, ([int](900 * $b.Height / $b.Width))).Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "ZDJECIE:$([Convert]::ToBase64String($m.ToArray()))" }
 
 gh release download v0.12.3 --repo Glonft/launcher --pattern '*-Setup.exe' --output electron-setup.exe
 Start-Process .\electron-setup.exe '/S' -Wait
@@ -45,6 +49,7 @@ Sprawdz ($u.lastSeenVersion -eq (Get-Content package.json -Raw | ConvertFrom-Jso
 Sprawdz ((Get-Content "$dane\accounts.json" -Raw) -match 'Tester') 'konta zostały'
 Sprawdz (Test-Path "$env:APPDATA\.melinasmp\swiat.txt") 'pliki gry zostały'
 Zdjecie 'windows.png'
+Get-ChildItem $dir | ForEach-Object { "{0} {1:n1} MB" -f $_.Name, ($_.Length / 1MB) }
 $proc | ForEach-Object { "pamiec MB (sam proces): {0:n0}" -f ($_.WorkingSet64 / 1MB) }
 
 # zmiana nazwy w panelu: aktualizacja tak, jak robi ją launcher w Ruście (przy działającym oknie)
