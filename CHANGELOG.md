@@ -13,7 +13,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
 - Krótsza lista „Po uruchomieniu gry” w ustawieniach
 - Podgląd skina: postać na środku, bez szarego tła i bez przełącznika elytry, nick pikselową czcionką w ramce nad głową
-- Postać stoi lekko obrócona w prawo, oddycha i co jakiś czas ogląda swoje ręce, zginając przy tym łokcie i plecy
+- Postać stoi lekko obrócona w prawo, oddycha i co jakiś czas krzyżuje ręce, rozgląda się albo ogląda siebie
 - Postać obraca się myszką tylko w lewo i w prawo, a opisy na stronie skina są krótsze
 - Rodzaj skina nazywa się teraz „Szeroki” i „Smukły”
 

@@ -58,226 +58,66 @@ const ease = (x, a, b) => { const t = clamp01((x - a) / (b - a)); return t * t *
 /** Wejście a→b, trwanie, wyjście c→d. */
 const hold = (x, a, b, c, d) => ease(x, a, b) * (1 - ease(x, c, d));
 
-// ---------- zginanie: kolana, łokcie i plecy ----------
-// Postać z Minecrafta składa się ze sztywnych klocków. Dzielimy je na cienkie plasterki
-// i wyginamy wzdłuż płynnej krzywej, więc noga ma kolano, ręka łokieć, a plecy się zginają.
-
-/** Krzywa kończyny: dla każdej wysokości y (−7…7, środek klocka = 0) położenie osi i kąt. */
-class Curve {
-  constructor() { this.n = 57; this.y = new Float32Array(this.n); this.z = new Float32Array(this.n); this.a = new Float32Array(this.n); }
-
-  /** angle(y) = kąt plasterka; from = nieruchomy koniec (7 = góra, −7 = dół). */
-  build(angle, from) {
-    const up = from > 0 ? -1 : 1;
-    let i = from > 0 ? this.n - 1 : 0;
-    this.y[i] = from; this.z[i] = 0; this.a[i] = angle(from);
-    for (let k = 1; k < this.n; k++) {
-      const j = i + up;
-      const yy = -7 + j * 0.25;
-      const mid = angle(yy - up * 0.125);
-      this.a[j] = angle(yy);
-      this.y[j] = this.y[i] + up * 0.25 * Math.cos(mid);
-      this.z[j] = this.z[i] + up * 0.25 * Math.sin(mid);
-      i = j;
-    }
-    return this;
-  }
-
-  at(y) {
-    const p = Math.min(this.n - 1.001, Math.max(0, (y + 7) * 4));
-    const i = Math.floor(p);
-    const f = p - i;
-    const m = (t) => t[i] + (t[i + 1] - t[i]) * f;
-    return { y: m(this.y), z: m(this.z), a: m(this.a) };
-  }
-}
-
-/** Klocek podzielony na plasterki; wygląd (UV) bierze z oryginalnego klocka. */
-class SoftBox {
-  constructor(mesh) {
-    this.mesh = mesh;
-    this.src = mesh.geometry;
-    const g = this.src.parameters;
-    this.rows = 24;
-    this.geo = new this.src.constructor(g.width, g.height, g.depth, 1, this.rows, 1);
-    this.pos = this.geo.attributes.position.array.slice();
-    this.nor = this.geo.attributes.normal.array.slice();
-    mesh.geometry = this.geo;
-    mesh.frustumCulled = false;
-    this.syncUV();
-  }
-
-  syncUV() {
-    const from = this.src.attributes.uv;
-    const to = this.geo.attributes.uv;
-    let o = 0;
-    for (let face = 0; face < 6; face++) {
-      const rows = face === 2 || face === 3 ? 1 : this.rows; // góra i dół klocka nie są dzielone
-      for (let r = 0; r <= rows; r++) {
-        for (let c = 0; c < 2; c++) {
-          const t = r / rows;
-          const [i, j] = [face * 4 + c, face * 4 + 2 + c];
-          to.setXY(o++, from.getX(i) * (1 - t) + from.getX(j) * t, from.getY(i) * (1 - t) + from.getY(j) * t);
-        }
-      }
-    }
-    to.needsUpdate = true;
-  }
-
-  /** twist(y) = obrót plasterka wokół osi pionowej. */
-  bend(curve, twist) {
-    const { scale } = this.mesh;
-    const P = this.geo.attributes.position;
-    const N = this.geo.attributes.normal;
-    for (let i = 0; i < P.count; i++) {
-      const y = this.pos[i * 3 + 1] * scale.y;
-      const c = curve.at(y);
-      const [sin, cos] = [Math.sin(c.a), Math.cos(c.a)];
-      let x = this.pos[i * 3] * scale.x;
-      let z = this.pos[i * 3 + 2] * scale.z;
-      const yy = c.y - z * sin;
-      z = c.z + z * cos;
-      let nx = this.nor[i * 3];
-      const [ny0, nz0] = [this.nor[i * 3 + 1], this.nor[i * 3 + 2]];
-      const ny = ny0 * cos - nz0 * sin;
-      let nz = ny0 * sin + nz0 * cos;
-      if (twist) {
-        const w = twist(y);
-        const [s, k] = [Math.sin(w), Math.cos(w)];
-        [x, z] = [x * k + z * s, z * k - x * s];
-        [nx, nz] = [nx * k + nz * s, nz * k - nx * s];
-      }
-      P.setXYZ(i, x / scale.x, yy / scale.y, z / scale.z);
-      N.setXYZ(i, nx, ny, nz);
-    }
-    P.needsUpdate = true;
-    N.needsUpdate = true;
-  }
-}
-
-/** Ustawia całą postać z kątów w stawach; stopy zostają na ziemi. */
-class Rig {
-  constructor(skin) {
-    this.skin = skin;
-    this.parts = {};
-    for (const k of ['body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg']) {
-      this.parts[k] = [skin[k].innerLayer, skin[k].outerLayer].map((m) => new SoftBox(m));
-    }
-    this.curves = { spine: new Curve(), rightArm: new Curve(), leftArm: new Curve(), leg: new Curve() };
-    this.slim = skin.modelType;
-  }
-
-  apply(player, p) {
-    const { skin, parts, curves } = this;
-    if (skin.modelType !== this.slim) { // zmiana Szeroki/Smukły podmienia układ tekstury rąk
-      this.slim = skin.modelType;
-      for (const k of ['rightArm', 'leftArm']) parts[k].forEach((b) => b.syncUV());
-    }
-    // nogi: ugięte kolana, a stopa wyrównana do podłogi
-    const q = p.crouch;
-    curves.leg.build((y) => 2 * q * (1 - ease(y, -1.8, 1.8)) - q * (1 - ease(y, -5, -3.2)), 7);
-    const foot = curves.leg.at(-6);
-    const hip = curves.leg.at(6);
-    const thigh = -q;
-    const [dy, dz] = [foot.y - hip.y, foot.z - hip.z];
-    const side = -Math.asin(p.side / 12);
-    for (const k of ['rightLeg', 'leftLeg']) {
-      parts[k].forEach((b) => b.bend(curves.leg));
-      skin[k].rotation.set(thigh, 0, side);
-    }
-    const down = dy * Math.cos(thigh) - dz * Math.sin(thigh);
-    player.position.set(p.side, -12 - down * Math.cos(side), -(dy * Math.sin(thigh) + dz * Math.cos(thigh)));
-    player.rotation.set(0, 0, 0);
-
-    // plecy: płynny łuk od bioder w górę i skręt barków
-    curves.spine.build((y) => p.spine * ease(y, -8, 7), -7);
-    const root = curves.spine.at(-6);
-    const twist = (y) => p.twist * clamp01((y + 6) / 12);
-    parts.body.forEach((b) => b.bend(curves.spine, twist));
-    skin.body.position.set(0, -12 - root.y * skin.body.scale.y, -root.z);
-    skin.body.rotation.set(0, 0, 0);
-
-    const { quaternion } = skin.body;
-    const euler = skin.body.rotation.clone();
-    /** Przypina część ciała do pleców na wysokości y (0 = szyja, −12 = biodra). */
-    const attach = (part, x, y, z, lift = 0) => {
-      const c = curves.spine.at(6 + Math.min(0, y));
-      const turn = quaternion.clone().setFromEuler(euler.set(0, p.twist, 0));
-      turn.multiply(quaternion.clone().setFromEuler(euler.set(c.a, 0, 0)));
-      part.position.set(x, 0, z).applyQuaternion(turn);
-      const axis = quaternion.clone().setFromEuler(euler.set(0, twist(6 + Math.min(0, y)), 0));
-      const centre = part.position.clone().set(0, (c.y - root.y) * skin.body.scale.y + Math.max(0, y), c.z - root.z).applyQuaternion(axis);
-      part.position.add(centre);
-      part.position.y += -12 + lift;
-      part.quaternion.premultiply(turn);
-    };
-    skin.head.rotation.set(...p.head);
-    attach(skin.head, 0, 0, 0);
-    for (const [k, s] of [['rightArm', -1], ['leftArm', 1]]) {
-      const arm = p[k];
-      skin[k].rotation.set(arm[0], arm[1], arm[2]);
-      const elbow = arm[3];
-      curves[k].build((y) => elbow * (1 - ease(y, -1.6, 2)), 7);
-      parts[k].forEach((b) => b.bend(curves[k]));
-      attach(skin[k], 5 * s, -2, 0);
-    }
-    player.cape.rotation.set(p.cape, Math.PI, 0);
-    attach(player.cape, 0, 0, -2, 8);
-  }
-}
-
 // Każdy gest zwraca odchylenie od zwykłego stania; na początku i na końcu wszystko jest zerem,
-// więc postać zawsze płynnie wchodzi w gest i wraca do stania. side = 1 albo -1 (od której strony zaczyna).
-// Ręce: [w przód, do środka, na bok, łokieć]. spine = zgięcie pleców, twist = skręt barków,
-// shift = biodra na bok.
+// więc postać zawsze płynnie wchodzi w gest i wraca do stania. Obroty: [w przód/w tył, wokół osi, na bok].
+// body = tułów (obraca się w biodrach razem z głową i rękami), rightFront/leftFront = bark wysunięty w przód.
 const GESTURES = {
-  /** Patrzenie na ręce: obie w górę przed siebie, najpierw jedna, potem druga przed oczami. */
-  hands: {
-    time: 7.4,
-    pose(t, side) {
-      const up = hold(t, 0.1, 1.4, 5.9, 7.2);
-      const look = hold(t, 0.4, 1.5, 5.7, 6.9);
-      const first = hold(t, 1.2, 1.9, 3.0, 3.8);
-      const second = hold(t, 3.1, 3.9, 5.0, 5.8);
-      const turnA = hold(t, 1.5, 2.3, 2.6, 3.4);
-      const turnB = hold(t, 3.5, 4.3, 4.6, 5.4);
-      const r = side > 0 ? [first, turnA] : [second, turnB];
-      const l = side > 0 ? [second, turnB] : [first, turnA];
-      const sway = Math.sin(t * 2.4) * 0.025 * up;
+  /** Ręce skrzyżowane na piersi, spojrzenie w jedną stronę, a potem z uniesioną brodą w drugą. */
+  crossed: {
+    time: 3.8,
+    pose(t) {
+      const cross = hold(t, 0.05, 0.6, 3.0, 3.7);
+      const first = hold(t, 0.15, 0.7, 1.5, 2.1);
+      const nod = hold(t, 1.1, 1.6, 1.7, 2.3);
+      const second = hold(t, 1.7, 2.3, 2.8, 3.5);
       return {
-        head: [0.4 * look, 0.34 * (l[0] - r[0]), 0.05 * (r[0] - l[0])],
-        right: [-0.62 * up - 0.2 * r[0] + sway, 0.1 * up + 0.3 * r[1], 0.05 * up, -0.68 * up],
-        left: [-0.62 * up - 0.2 * l[0] - sway, -0.1 * up - 0.3 * l[1], -0.05 * up, -0.68 * up],
-        spine: 0.1 * look,
-        twist: 0.08 * (l[0] - r[0]),
-        shift: 0.35 * (r[0] - l[0]),
+        head: [0.02 * first + 0.12 * nod - 0.16 * second, -0.3 * first + 0.12 * second, -0.05 * first + 0.07 * second],
+        body: [-0.05 * cross + 0.05 * nod, -0.05 * first + 0.05 * second, 0],
+        right: [-0.62 * cross, 0, 0.7 * cross],
+        left: [-0.8 * cross, 0, -0.52 * cross],
+        rightFront: 1.2 * cross,
+        leftFront: 2 * cross,
       };
     },
   },
-  /** Dłuższe oglądanie prawej ręki, potem lewa lekko się wychyla i dostaje tylko krótkie zerknięcie. */
-  rightHand: {
-    time: 7.6,
+  /** Rozglądanie się: najpierw w prawo, potem w lewo, z małym przestąpieniem z nogi na nogę. */
+  lookAround: {
+    time: 3.8,
     pose(t) {
-      const right = hold(t, 0.1, 1.5, 4.3, 5.7);
-      const lookR = hold(t, 0.35, 1.4, 3.9, 4.8);
-      const turn = hold(t, 1.4, 2.2, 2.5, 3.3); // obraca dłoń i z powrotem
-      const closer = hold(t, 2.9, 3.5, 3.7, 4.4); // przybliża ją do oczu
-      const left = hold(t, 4.2, 5.2, 5.9, 7.2);
-      const lookL = hold(t, 4.5, 5.2, 5.7, 6.6);
+      const right = hold(t, 0.1, 0.8, 1.2, 1.9);
+      const left = hold(t, 1.5, 2.2, 2.7, 3.6);
+      const step = hold(t, 0.2, 0.7, 2.9, 3.5);
       return {
-        head: [0.4 * lookR + 0.05 * closer + 0.3 * lookL, -0.34 * lookR + 0.42 * lookL, 0.06 * lookR - 0.03 * lookL],
-        right: [-0.76 * right + 0.06 * closer, 0.12 * right + 0.3 * turn, 0.05 * right, -0.68 * right - 0.26 * closer],
-        left: [-0.3 * left, 0.1 * left, 0.14 * left, -0.5 * left],
-        spine: 0.09 * lookR + 0.04 * lookL,
-        twist: -0.1 * lookR + 0.12 * lookL,
-        shift: 0.4 * lookR - 0.4 * lookL,
+        head: [0.03 * right - 0.04 * left, -0.5 * right + 0.5 * left, 0],
+        body: [0, -0.08 * right + 0.08 * left, 0],
+        right: [0.05 * left, 0, -0.06 * step],
+        left: [0.05 * right, 0, 0.06 * step],
+        rightLeg: [-0.05 * step, 0, -0.08 * step],
+      };
+    },
+  },
+  /** Oglądanie siebie: unosi prawą rękę i pochyla nad nią głowę, a potem zerka na lewy bok. */
+  inspect: {
+    time: 4.4,
+    pose(t) {
+      const right = hold(t, 0.1, 0.8, 2.1, 2.8);
+      const tilt = hold(t, 0.8, 1.4, 2.0, 2.7);
+      const left = hold(t, 2.1, 2.8, 3.3, 4.2);
+      const step = hold(t, 0.1, 0.7, 3.4, 4.2);
+      return {
+        head: [0.3 * right + 0.36 * left, -0.42 * right + 0.44 * left, -0.2 * tilt - 0.06 * left],
+        body: [0.05 * right + 0.05 * left, -0.06 * right + 0.12 * left, -0.03 * right],
+        right: [-0.45 * right - 0.25 * tilt, 0, 0.12 * right + 0.3 * tilt],
+        left: [-0.32 * left, 0, 0.1 * left],
+        rightFront: 0.4 * tilt,
+        leftLeg: [-0.05 * step, 0, 0.09 * step],
       };
     },
   },
 };
 
-const BREATH = 4.4; // sekundy na jeden oddech
-const BREATH_DEPTH = 0.45; // głębokość oddechu: 0 = wcale, 1 = bardzo głęboki
+const BREATH = 4; // sekundy na jeden oddech
+const PAUSE = [5, 9]; // sekundy zwykłego stania między gestami (losowo z tego zakresu)
 
 /** Zwykłe stanie z oddychaniem, a co jakiś czas (losowo) jeden z gestów. */
 class IdleWithGestures {
@@ -285,14 +125,12 @@ class IdleWithGestures {
     this.time = 0;
     this.gesture = null;
     this.t = 0;
-    this.side = 1;
-    this.next = 3 + Math.random() * 3;
+    this.next = 3 + Math.random() * 2;
   }
 
   play(name) {
     this.gesture = name;
     this.t = 0;
-    this.side = Math.random() < 0.5 ? 1 : -1;
   }
 
   /** Wywoływane przez skinview3d w każdej klatce. */
@@ -303,7 +141,7 @@ class IdleWithGestures {
       this.t += dt;
       if (this.t >= GESTURES[this.gesture].time) {
         this.gesture = null;
-        this.next = this.time + 7 + Math.random() * 8;
+        this.next = this.time + PAUSE[0] + Math.random() * (PAUSE[1] - PAUSE[0]);
       }
     } else if (this.time >= this.next) {
       // za każdym razem inny gest niż ostatnio
@@ -315,29 +153,38 @@ class IdleWithGestures {
   }
 
   apply(player) {
-    const { skin } = player;
-    if (!this.rig) this.rig = new Rig(skin);
-    // spokojny, płytki oddech bez zatrzymywania; ręce reagują odrobinę później niż klatka piersiowa
-    const breathe = (time) => BREATH_DEPTH * (0.5 - 0.5 * Math.cos((time / BREATH) * Math.PI * 2));
-    const b = breathe(this.time);
-    const arms = breathe(this.time - 0.18);
-    // powolne, nierówne kołysanie, żeby postać nie stała jak posąg
-    const sway = Math.sin(this.time * 0.55) * 0.6 + Math.sin(this.time * 0.93 + 1.3) * 0.4;
+    const { skin, cape } = player;
+    const zero = [0, 0, 0];
     const g = {
-      head: [0, 0, 0], right: [0, 0, 0, 0], left: [0, 0, 0, 0], spine: 0, twist: 0, shift: 0,
-      ...(this.gesture ? GESTURES[this.gesture].pose(this.t, this.side) : null),
+      head: zero, body: zero, right: zero, left: zero, rightLeg: zero, leftLeg: zero, rightFront: 0, leftFront: 0,
+      ...(this.gesture ? GESTURES[this.gesture].pose(this.t) : null),
     };
-    skin.body.scale.set(1 + 0.02 * b, 1 + 0.035 * b, 1 + 0.09 * b); // klatka piersiowa się unosi i rozszerza
-    this.rig.apply(player, {
-      head: [g.head[0] - 0.045 * b + 0.015, g.head[1] + 0.07 * sway, g.head[2]],
-      rightArm: [g.right[0], g.right[1], g.right[2] - 0.05 - 0.06 * arms, g.right[3] - 0.1],
-      leftArm: [g.left[0], g.left[1], g.left[2] + 0.05 + 0.06 * arms, g.left[3] - 0.1],
-      spine: g.spine - 0.02 * b,
-      twist: g.twist + 0.02 * sway,
-      side: g.shift + 0.22 * sway,
-      crouch: 0.03,
-      cape: 0.18 + 0.035 * arms + 0.5 * Math.max(0, g.spine),
-    });
+    // spokojny oddech: barki lekko się unoszą, ręce odchylają od ciała, głowa rusza się odrobinę później
+    const breathe = (late) => 0.5 - 0.5 * Math.cos(((this.time - late) / BREATH) * Math.PI * 2);
+    const [b, arms, nod] = [breathe(0), breathe(0.2), breathe(0.5)];
+    const rise = 0.2 * b;
+
+    skin.rightLeg.rotation.set(...g.rightLeg);
+    skin.leftLeg.rotation.set(...g.leftLeg);
+    skin.head.rotation.set(g.head[0] - 0.03 * nod, g.head[1] + 0.05 * Math.sin(this.time * 0.6), g.head[2]);
+    skin.body.rotation.set(0, 0, 0);
+    skin.rightArm.rotation.set(g.right[0], g.right[1], g.right[2] - 0.02 - 0.05 * arms);
+    skin.leftArm.rotation.set(g.left[0], g.left[1], g.left[2] + 0.02 + 0.05 * arms);
+    cape.rotation.set(0.18 + 0.03 * arms + 0.8 * Math.abs(g.body[0]), Math.PI, 0);
+
+    // tułów, głowa, ręce i peleryna obracają się razem w biodrach, nogi stoją na ziemi
+    const turn = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(...g.body));
+    const attach = (part, x, y, z, hips) => {
+      part.position.set(x, y - hips, z).applyQuaternion(turn);
+      part.position.y += hips;
+      part.quaternion.premultiply(turn);
+    };
+    skin.body.scale.y = 1 + rise / 12;
+    attach(skin.head, 0, rise, 0, -12);
+    attach(skin.body, 0, -6 + rise / 2, 0, -12);
+    attach(skin.rightArm, -5, -2 + rise, g.rightFront, -12);
+    attach(skin.leftArm, 5, -2 + rise, g.leftFront, -12);
+    attach(cape, 0, 8 + rise, -2, -4);
   }
 }
 
