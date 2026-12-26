@@ -12,6 +12,9 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
 - Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
 - Krótsza lista „Po uruchomieniu gry” w ustawieniach
+- Podgląd skina: postać na środku, bez szarego tła i bez przełącznika elytry, nick nie zasłania włosów
+- Nowe animacje postaci: co jakiś czas przeciąga się albo ogląda swoje ręce i płynnie wraca do stania
+- Rodzaj skina nazywa się teraz „Szeroki” i „Smukły”
 
 ## 0.13.0 – 26.12.2026
 - Nowe grafiki wszystkich ośmiu motywów: krajobrazy z bloków ze światłem, mgłą i odbiciami

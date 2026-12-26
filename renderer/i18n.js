@@ -131,10 +131,10 @@
     'Tylko klient': 'Client only', 'Aktualizacja': 'Update', 'Aktualne': 'Up to date', 'Sprawdzam…': 'Checking…', 'Szukam…': 'Searching…',
     'Wczytywanie…': 'Loading…', 'Pobieranie…': 'Downloading…', 'Usuwanie…': 'Removing…', 'Gotowe': 'Done',
     // skin
-    'Skin': 'Skin', 'Peleryna': 'Cape', 'Wybierz plik PNG…': 'Choose PNG file…', 'Klasyczny (Steve)': 'Classic (Steve)', 'Smukły (Alex)': 'Slim (Alex)',
+    'Skin': 'Skin', 'Peleryna': 'Cape', 'Wybierz plik PNG…': 'Choose PNG file…', 'Szeroki': 'Wide', 'Smukły': 'Slim',
     'Przywróć domyślnego skina': 'Restore default skin', 'Przywróć domyślnego skina (komenda)': 'Restore default skin (command)',
     'Przywrócić domyślnego skina (Steve/Alex)?': 'Restore the default skin (Steve/Alex)?', 'Zapisz zmiany': 'Save changes',
-    'Przeciągnij myszką, żeby obrócić': 'Drag to rotate', 'Przeciągnij, żeby obrócić · kółko myszy przybliża': 'Drag to rotate · scroll to zoom', 'Pokaż elytrę zamiast peleryny': 'Show elytra instead of cape',
+    'Przeciągnij myszką, żeby obrócić': 'Drag to rotate', 'Przeciągnij, żeby obrócić · kółko myszy przybliża': 'Drag to rotate · scroll to zoom',
     'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Przywrócić domyślnego skina (Steve/Alex)?': 'Restore the default skin (Steve/Alex)?', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
     'Bez peleryny': 'No cape', 'To konto nie ma żadnej oficjalnej peleryny.': 'This account has no official capes.', 'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
     'Zmiany dotyczą całego Twojego konta Minecraft (tak jak w oficjalnym launcherze). Na serwerze zobaczysz je po ponownym wejściu.': 'Changes apply to your whole Minecraft account (like in the official launcher). You will see them on the server after rejoining.',
