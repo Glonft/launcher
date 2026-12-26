@@ -8,6 +8,12 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.13.0
+- Nowe grafiki wszystkich ośmiu motywów: krajobrazy z bloków ze światłem, mgłą i odbiciami
+- Lista graczy: kafelki są wyśrodkowane, z równym odstępem po obu stronach
+- Kafelek „Ustawienia konta” widać tylko na koncie serwera; na koncie premium znika razem z niepotrzebnym opisem
+- Poprawka: „Bez peleryny” i „obecna” przy wyborze peleryny zmieniają się razem z językiem
+
 ## 0.12.3 – 06.12.2026
 - Poprawka: pola nicku i hasła czasem nie przyjmowały wpisywania do restartu launchera
 - Pytania o potwierdzenie, np. przy usuwaniu motywu albo instalowaniu modów, w wyglądzie launchera

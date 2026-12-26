@@ -754,6 +754,7 @@ function renderAccounts(state) {
   if (!a) { openAddAccount(true); return; }
   closeAddAccount();
   $('rail-head').style.backgroundImage = `url("${headUrl(a.name)}")`;
+  if (page === 'settings') loadAccountEmail(); // zmiana konta przy otwartych ustawieniach
 }
 
 /** Okno logowania: wymagane, gdy nikt nie jest zalogowany (po „Wyloguj” albo przy pierwszym uruchomieniu). */
@@ -1399,12 +1400,15 @@ async function loadAccountEmail() {
   $('acc-email-msg').textContent = '';
   $('acc-email').value = '';
   $('btn-email').disabled = true;
-  let email = null;
-  try { email = await L.myEmail(); } catch (e) { $('acc-email-cur').textContent = cleanErr(e); }
-  const ok = email !== null && email !== undefined;
-  $('acc-email-box').classList.toggle('hidden', !ok && !$('acc-email-cur').textContent);
-  $('acc-email-na').classList.toggle('hidden', ok);
-  if (ok) $('acc-email-cur').textContent = `Obecny: ${email}`;
+  $('acc-email-cur').textContent = '';
+  // kafelek konta dotyczy tylko konta serwera – na koncie premium nie ma w nim nic do ustawienia
+  const a = accountsState && accountsState.active;
+  const server = !!a && a.type === 'melina';
+  $('set-account-card').classList.toggle('hidden', !server);
+  if (!server) return;
+  let text = '';
+  try { const email = await L.myEmail(); if (email) text = `Obecny: ${email}`; } catch (e) { text = cleanErr(e); }
+  if (accountsState.active && accountsState.active.id === a.id) $('acc-email-cur').textContent = text;
 }
 $('acc-email').oninput = () => { $('btn-email').disabled = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($('acc-email').value.trim()); };
 $('btn-email').onclick = async () => {

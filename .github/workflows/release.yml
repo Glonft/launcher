@@ -58,7 +58,9 @@ jobs:
         run: |
           if [ -z "$MINESKIN_KEY" ]; then echo "::error::Brak sekretu MINESKIN_KEY (Settings → Secrets and variables → Actions)"; exit 1; fi
           node -e "require('fs').writeFileSync('secrets.json', JSON.stringify({ mineskinKey: process.env.MINESKIN_KEY }))"
-      - run: npm install
+      - run: npm ci
+      - name: Szybki test przed budowaniem
+        run: npm test
       - name: Nazwa i ikona launchera z panelu (Wygląd launchera)
         shell: bash
         run: node scripts/fetch-branding.js || echo "::warning::Nie udało się pobrać nazwy/ikony z panelu – zostają domyślne."
