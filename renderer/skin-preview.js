@@ -84,7 +84,8 @@ const GESTURES = {
   },
 };
 
-const BREATH = 3.8; // sekundy na jeden oddech
+const BREATH = 4.4; // sekundy na jeden oddech
+const BREATH_DEPTH = 0.45; // głębokość oddechu: 0 = wcale, 1 = bardzo głęboki
 
 /** Zwykłe stanie z oddychaniem, a co jakiś czas (losowo) jeden z gestów. */
 class IdleWithGestures {
@@ -121,8 +122,8 @@ class IdleWithGestures {
 
   apply(player) {
     const { skin, cape } = player;
-    // oddech: szybszy wdech, wolniejszy wydech; ręce reagują odrobinę później niż klatka piersiowa
-    const breathe = (time) => { const x = (((time / BREATH) % 1) + 1) % 1; return ease(x, 0, 0.42) * (1 - ease(x, 0.46, 1)); };
+    // spokojny, płytki oddech bez zatrzymywania; ręce reagują odrobinę później niż klatka piersiowa
+    const breathe = (time) => BREATH_DEPTH * (0.5 - 0.5 * Math.cos((time / BREATH) * Math.PI * 2));
     const b = breathe(this.time);
     const arms = breathe(this.time - 0.18);
     // powolne, nierówne kołysanie, żeby postać nie stała jak posąg
