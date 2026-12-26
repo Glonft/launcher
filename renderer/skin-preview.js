@@ -82,6 +82,24 @@ const GESTURES = {
       };
     },
   },
+  /** Dłuższe oglądanie prawej ręki, potem lewa lekko się wychyla i dostaje tylko krótkie zerknięcie. */
+  rightHand: {
+    time: 7.6,
+    pose(t) {
+      const right = hold(t, 0.1, 1.5, 4.3, 5.7);
+      const lookR = hold(t, 0.35, 1.4, 3.9, 4.8);
+      const turn = hold(t, 1.4, 2.2, 2.5, 3.3); // obraca dłoń i z powrotem
+      const closer = hold(t, 2.9, 3.5, 3.7, 4.4); // przybliża ją do oczu
+      const left = hold(t, 4.2, 5.2, 5.9, 7.2);
+      const lookL = hold(t, 4.5, 5.2, 5.7, 6.6);
+      return {
+        head: [0.42 * lookR + 0.05 * closer + 0.3 * lookL, -0.36 * lookR + 0.42 * lookL, 0.06 * lookR - 0.03 * lookL],
+        right: [-1.28 * right - 0.14 * closer, 1.5 * turn, 0.2 * right],
+        left: [-0.55 * left, -0.35 * left, 0.16 * left],
+        pitch: 0.04 * lookR + 0.015 * lookL,
+      };
+    },
+  },
 };
 
 const BREATH = 4.4; // sekundy na jeden oddech
@@ -114,8 +132,10 @@ class IdleWithGestures {
         this.next = this.time + 7 + Math.random() * 8;
       }
     } else if (this.time >= this.next) {
-      const names = Object.keys(GESTURES);
-      this.play(names[Math.floor(Math.random() * names.length)]);
+      // za każdym razem inny gest niż ostatnio
+      const names = Object.keys(GESTURES).filter((n) => n !== this.last);
+      this.last = names[Math.floor(Math.random() * names.length)];
+      this.play(this.last);
     }
     this.apply(player);
   }
