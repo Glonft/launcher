@@ -954,13 +954,12 @@ function renderCapes() {
 function applySkinData(data) {
   skinData = data;
   $('skin-name').textContent = data.name;
-  preview.setName && preview.setName(data.name);
   setVariant(data.variant);
   renderCapes();
   refreshPreview();
   $('skin-hint').textContent = data.offline
     ? 'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po kliknięciu „Zapisz zmiany” wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.'
-    : 'Zmiany dotyczą całego Twojego konta Minecraft (tak jak w oficjalnym launcherze). Na serwerze zobaczysz je po ponownym wejściu.';
+    : '';
   $('btn-skin-reset').textContent = data.offline ? 'Przywróć domyślnego skina (komenda)' : 'Przywróć domyślnego skina';
   showCommand(data.offline ? data.command : null);
 }
@@ -1130,7 +1129,7 @@ function showUpdateButton(u) {
   const tip = {
     available: `Dostępna nowa wersja ${u.version || updKnown} – kliknij, aby pobrać`,
     downloading: `Pobieranie aktualizacji… ${pct}%`,
-    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : `Gotowe – kliknij, aby uruchomić ponownie i zainstalować wersję ${u.version}`,
+    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : 'Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję',
     error: 'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie',
   }[st];
   $('upd-tip').textContent = tip;

@@ -8,6 +8,15 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.13.1 – 26.12.2026
+- Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
+- Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
+- Krótsza lista „Po uruchomieniu gry” w ustawieniach
+- Podgląd skina: postać na środku, bez szarego tła i bez przełącznika elytry, nick pikselową czcionką w ramce nad głową
+- Postać stoi lekko obrócona w prawo, oddycha i co jakiś czas krzyżuje ręce, rozgląda się albo ogląda siebie
+- Postać obraca się myszką tylko w lewo i w prawo, a opisy na stronie skina są krótsze
+- Rodzaj skina nazywa się teraz „Szeroki” i „Smukły”
+
 ## 0.13.0 – 26.12.2026
 - Nowe grafiki wszystkich ośmiu motywów: krajobrazy z bloków ze światłem, mgłą i odbiciami
 - Lista graczy: kafelki są wyśrodkowane, z równym odstępem po obu stronach

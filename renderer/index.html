@@ -168,11 +168,14 @@
 
       <section id="skin-dialog" class="page hidden" data-page="skin">
         <div class="page-body skin-panel">
-          <span id="skin-name" class="hidden"></span>
           <div class="skin-layout">
             <div class="viewer-col">
+              <div id="skin-name" class="skin-nick"></div>
               <div id="skin-viewer" class="skin-viewer"></div>
-              <div id="viewer-hint" class="hint center-text">Przeciągnij myszką, żeby obrócić</div>
+              <div id="viewer-hint" class="viewer-hint">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2.5M12 10.75v2.5M12 18.5V21M8 12H2M5 9l-3 3 3 3M16 12h6M19 9l3 3-3 3"/></svg>
+                <span>Przeciągnij, aby obrócić</span>
+              </div>
             </div>
             <div class="skin-controls">
               <h3>Skin</h3>
@@ -181,8 +184,8 @@
                 <span id="skin-file" class="muted small"></span>
               </div>
               <div class="row">
-                <label class="check"><input type="radio" name="variant" value="classic" checked> Klasyczny (Steve)</label>
-                <label class="check"><input type="radio" name="variant" value="slim"> Smukły (Alex)</label>
+                <label class="check"><input type="radio" name="variant" value="classic" checked> Szeroki</label>
+                <label class="check"><input type="radio" name="variant" value="slim"> Smukły</label>
               </div>
               <a href="#" id="btn-skin-reset" class="small danger-link">Przywróć domyślnego skina</a>
 
