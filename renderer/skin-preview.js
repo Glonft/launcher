@@ -84,6 +84,8 @@ const GESTURES = {
   },
 };
 
+const BREATH = 3.8; // sekundy na jeden oddech
+
 /** Zwykłe stanie z oddychaniem, a co jakiś czas (losowo) jeden z gestów. */
 class IdleWithGestures {
   constructor() {
@@ -119,27 +121,34 @@ class IdleWithGestures {
 
   apply(player) {
     const { skin, cape } = player;
-    const breath = Math.cos(this.time * 2) * 0.03;
+    // oddech: szybszy wdech, wolniejszy wydech; ręce reagują odrobinę później niż klatka piersiowa
+    const breathe = (time) => { const x = (((time / BREATH) % 1) + 1) % 1; return ease(x, 0, 0.42) * (1 - ease(x, 0.46, 1)); };
+    const b = breathe(this.time);
+    const arms = breathe(this.time - 0.18);
+    // powolne, nierówne kołysanie, żeby postać nie stała jak posąg
+    const sway = Math.sin(this.time * 0.55) * 0.6 + Math.sin(this.time * 0.93 + 1.3) * 0.4;
     const p = this.gesture ? GESTURES[this.gesture].pose(this.t, this.side)
       : { head: [0, 0, 0], right: [0, 0, 0], left: [0, 0, 0], pitch: 0 };
-    skin.head.rotation.set(p.head[0] + Math.sin(this.time) * 0.012, p.head[1], p.head[2]);
+    skin.head.rotation.set(p.head[0] - 0.045 * b + 0.015, p.head[1] + 0.07 * sway, p.head[2]);
     skin.body.rotation.set(0, 0, 0);
-    skin.rightArm.rotation.set(p.right[0], p.right[1], p.right[2] - breath - 0.063);
-    skin.leftArm.rotation.set(p.left[0], p.left[1], p.left[2] + breath + 0.063);
-    cape.rotation.set(0.19 + Math.sin(this.time * 2) * 0.01, Math.PI, 0);
+    skin.rightArm.rotation.set(p.right[0], p.right[1], p.right[2] - 0.05 - 0.06 * arms);
+    skin.leftArm.rotation.set(p.left[0], p.left[1], p.left[2] + 0.05 + 0.06 * arms);
+    cape.rotation.set(0.18 + 0.035 * arms, Math.PI, 0);
+    skin.body.scale.set(1 + 0.02 * b, 1 + 0.035 * b, 1 + 0.09 * b); // klatka piersiowa się unosi i rozszerza
 
     // pochylenie tułowia: wszystko nad biodrami obraca się razem wokół bioder, nogi stoją
-    const bend = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(p.pitch, 0, 0));
+    const bend = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(p.pitch - 0.012 * b, 0, 0.012 * sway));
     const tilt = (part, x, y, z, hip) => {
       part.position.set(x, y - hip, z).applyQuaternion(bend);
       part.position.y += hip;
       part.quaternion.premultiply(bend);
     };
-    tilt(skin.head, 0, 0, 0, -12);
-    tilt(skin.body, 0, -6, 0, -12);
-    tilt(skin.rightArm, -5, -2, 0, -12);
-    tilt(skin.leftArm, 5, -2, 0, -12);
-    tilt(cape, 0, 8, -2, -4);
+    const rise = 0.42 * b; // o tyle wyżej są barki i głowa na wdechu
+    tilt(skin.head, 0, rise, 0, -12);
+    tilt(skin.body, 0, -6 + rise / 2, 0, -12);
+    tilt(skin.rightArm, -5 - 0.08 * b, -2 + rise, 0, -12);
+    tilt(skin.leftArm, 5 + 0.08 * b, -2 + rise, 0, -12);
+    tilt(cape, 0, 8 + rise, -2 - 0.18 * b, -4);
   }
 }
 
@@ -166,7 +175,7 @@ class SkinPreview {
         if (this.viewer.cameraLight) this.viewer.cameraLight.intensity = 0.6;
         if ('fov' in this.viewer) this.viewer.fov = 45;
         this.viewer.playerWrapper.position.y = -3.5; // nick + postać razem na środku podglądu
-        this.viewer.playerWrapper.rotation.y = -0.42; // postać stoi lekko obrócona w lewo
+        this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
         this.is3d = true;
         const hint = document.getElementById('viewer-hint');
