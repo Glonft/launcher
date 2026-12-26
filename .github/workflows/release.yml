@@ -1,6 +1,7 @@
 # Nowa wersja launchera: zmień "version" w package.json i zrób push na main.
-# GitHub zbuduje instalator Windows (.exe) i Linux (.AppImage), utworzy tag
-# v<wersja> i wydanie w Releases. Zainstalowane launchery same się zaktualizują.
+# GitHub zbuduje wersję Rust (Tauri) dla Windows (.exe) i Linux (.AppImage), utworzy tag
+# v<wersja> i wydanie w Releases. Zainstalowane launchery same się zaktualizują
+# (Rust czyta update.json, starsze wersje Electron czytają latest.yml).
 #
 # Zabezpieczenie: jeśli wydanie v<wersja> już istnieje, nic nie jest budowane
 # (np. przy poprawkach historii, README albo ręcznym uruchomieniu bez zmiany wersji).
@@ -42,37 +43,68 @@ jobs:
     if: needs.check.outputs.exists != 'true'
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - { os: windows-latest, bundle: nsis }
+          - { os: ubuntu-22.04, bundle: appimage }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Opis wydania z CHANGELOG.md
-        run: node scripts/release-notes.js
       - name: Klucz MineSkin (z ukrytego sekretu repo)
-        shell: bash
-        env:
-          MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
         run: |
           if [ -z "$MINESKIN_KEY" ]; then echo "::error::Brak sekretu MINESKIN_KEY (Settings → Secrets and variables → Actions)"; exit 1; fi
-          node -e "require('fs').writeFileSync('secrets.json', JSON.stringify({ mineskinKey: process.env.MINESKIN_KEY }))"
+      - name: Opis wydania z CHANGELOG.md
+        run: node scripts/release-notes.js
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
       - run: npm ci
       - name: Szybki test przed budowaniem
         run: npm test
       - name: Nazwa i ikona launchera z panelu (Wygląd launchera)
-        shell: bash
         run: node scripts/fetch-branding.js || echo "::warning::Nie udało się pobrać nazwy/ikony z panelu – zostają domyślne."
+      - run: npx tauri icon build/icon.png -o "$RUNNER_TEMP/icons" && cp "$RUNNER_TEMP"/icons/{32x32.png,128x128.png,128x128@2x.png,icon.ico} src-tauri/icons/
       - name: Sprawdź podgląd 3D skina
-        shell: bash
         run: test -s renderer/vendor/skinview3d.js && grep -q SkinViewer renderer/vendor/skinview3d.js
-      - run: npm run release
+      - name: Budowanie
+        run: npx tauri build --bundles ${{ matrix.bundle }}
+      - name: Testy
+        run: cd src-tauri && cargo test --release --lib
+      - name: Pliki do wydania
+        run: |
+          mkdir out
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/melinasmp-launcher.exe out/
+          else
+            cp src-tauri/target/release/bundle/appimage/*.AppImage out/
+            cp build/slug.txt out/slug.txt 2>/dev/null || echo MelinaSMP-Launcher > out/slug.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: 'wydanie-${{ matrix.bundle }}', path: out, if-no-files-found: error, retention-days: 3 }
+
+  # Najpierw szkic z kompletem plików, dopiero potem publikacja – żeby launchery graczy
+  # nigdy nie trafiły na wydanie, w którym czegoś jeszcze brakuje.
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'wydanie-*', path: out, merge-multiple: true }
+      - run: SLUG=$(cat out/slug.txt) && rm out/slug.txt && node scripts/release-files.js out "$SLUG" && node scripts/release-notes.js
+      - name: Wydanie na GitHubie
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Opis wydania na GitHubie z CHANGELOG.md
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "v$(node -p "require('./package.json').version")" --repo "$GITHUB_REPOSITORY" --notes-file build/release-notes.md
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "${TAG#v}" --notes-file build/release-notes.md --draft
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

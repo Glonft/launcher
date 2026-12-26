@@ -30,7 +30,8 @@ folder instalacji (z przeniesieniem plików) i zachowanie launchera po starcie g
   Ustawienia gracza są w `%APPDATA%\MelinaSMP Launcher\settings.json`.
 - Nowa wersja launchera: podbij `version` w `package.json` i zrób push na `main`.
   GitHub Actions zbuduje instalatory i utworzy wydanie `v<wersja>`.
-- Lokalnie (Node 20+): `npm install`, potem `npm start`.
+- Lokalnie (Node 20+, Rust i [wymagania Tauri](https://v2.tauri.app/start/prerequisites/)): `npm install`, potem `npx tauri dev`.
+  Kod launchera jest w `src-tauri/`, a wygląd w `renderer/`.
 
 ### Logowanie Microsoft
 

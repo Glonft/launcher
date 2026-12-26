@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.0 – 26.12.2026
+- Launcher napisany od nowa w języku Rust, z tym samym wyglądem i tymi samymi funkcjami
+- Instalator jest około 9 razy mniejszy
+- Ustawienia, zalogowane konta i pliki gry zostają po aktualizacji (na Linuxie trzeba zalogować się ponownie)
+
 ## 0.13.1 – 26.12.2026
 - Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
 - Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
