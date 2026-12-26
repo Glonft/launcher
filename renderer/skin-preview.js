@@ -100,6 +100,23 @@ const GESTURES = {
       };
     },
   },
+  /** Złączone rączki i nieśmiałe kołysanie się z pięt na palce, z przechyloną główką. */
+  shy: {
+    time: 7.8,
+    pose(t, side) {
+      const clasp = hold(t, 0.1, 1.4, 6.2, 7.6);
+      const rock = Math.sin((t - 1.1) * 3.9) * hold(t, 1.0, 2.2, 5.4, 6.7);
+      const tiltHead = hold(t, 1.0, 2.0, 5.6, 6.9);
+      const swap = 1 - 2 * ease(t, 3.4, 4.4); // w połowie główka przechyla się na drugą stronę
+      return {
+        head: [0.1 * tiltHead - 0.07 * rock, 0.1 * side * swap * tiltHead, 0.15 * side * swap * tiltHead],
+        right: [-0.72 * clasp - 0.05 * rock, 0, 0.47 * clasp],
+        left: [-0.72 * clasp - 0.05 * rock, 0, -0.47 * clasp],
+        pitch: 0.05 * rock,
+        rock: 0.12 * rock,
+      };
+    },
+  },
 };
 
 const BREATH = 4.4; // sekundy na jeden oddech
@@ -157,6 +174,12 @@ class IdleWithGestures {
     cape.rotation.set(0.18 + 0.035 * arms, Math.PI, 0);
     skin.body.scale.set(1 + 0.02 * b, 1 + 0.035 * b, 1 + 0.09 * b); // klatka piersiowa się unosi i rozszerza
 
+    // kołysanie całej postaci: w przód opiera się na palcach, w tył na piętach
+    const rock = p.rock || 0;
+    const [c, n, foot] = [Math.cos(rock), Math.sin(rock), 2 * Math.max(-1, Math.min(1, rock / 0.12))];
+    player.rotation.x = rock;
+    player.position.set(0, -16 + 16 * c + foot * n, foot + 16 * n - foot * c);
+
     // pochylenie tułowia: wszystko nad biodrami obraca się razem wokół bioder, nogi stoją
     const bend = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(p.pitch - 0.012 * b, 0, 0.012 * sway));
     const tilt = (part, x, y, z, hip) => {
@@ -183,7 +206,7 @@ class SkinPreview {
       try {
         const canvas = document.createElement('canvas');
         container.append(canvas);
-        this.viewer = new lib.SkinViewer({ canvas, width: 280, height: 350 });
+        this.viewer = new lib.SkinViewer({ canvas, width: 280, height: 330 });
         this.viewer.autoRotate = false; // postać stoi w miejscu – obraca się tylko myszką
         this.viewer.autoRotateSpeed = 0.6;
         if (this.viewer.controls) {
@@ -195,7 +218,6 @@ class SkinPreview {
         if (this.viewer.globalLight) this.viewer.globalLight.intensity = 3;
         if (this.viewer.cameraLight) this.viewer.cameraLight.intensity = 0.6;
         if ('fov' in this.viewer) this.viewer.fov = 45;
-        this.viewer.playerWrapper.position.y = -3.5; // nick + postać razem na środku podglądu
         this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
         this.is3d = true;
@@ -212,16 +234,6 @@ class SkinPreview {
     this.canvas.height = 32;
     this.canvas.className = 'preview-2d';
     container.append(this.canvas);
-  }
-
-  /** Napis nad głową (nick). */
-  setName(name) {
-    if (!this.is3d || !('nameTag' in this.viewer)) return;
-    try {
-      const font = `600 44px ${getComputedStyle(document.body).fontFamily}`; // ta sama czcionka co w launcherze
-      this.viewer.nameTag = name ? new this.lib.NameTagObject(name, { font, margin: [9, 16, 9, 16] }) : null;
-      this.viewer.nameTagYOffset = 23.2; // tuż nad włosami, nie w nich
-    } catch { /* starsza wersja biblioteki */ }
   }
 
   async show(skinDataUrl, slim, capeDataUrl) {

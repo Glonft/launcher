@@ -278,8 +278,10 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 /* skin */
 .skin-panel { padding-top: 22px; }
 .skin-layout { display: flex; gap: 22px; flex: 1 0 auto; }
-.viewer-col { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; top: 12px; }
-.skin-viewer { width: 280px; height: 350px; margin-top: 12px; display: flex; align-items: center; justify-content: center; cursor: grab; }
+.viewer-col { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; top: 18px; }
+.skin-nick { max-width: 240px; padding: 5px 16px; border-radius: 10px; background: var(--inner); border: 1px solid var(--border-strong); color: var(--muted-2); font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-nick:empty { visibility: hidden; }
+.skin-viewer { width: 280px; height: 330px; display: flex; align-items: center; justify-content: center; cursor: grab; }
 .skin-viewer canvas.preview-2d { width: 120px; height: 240px; image-rendering: pixelated; cursor: default; }
 .skin-controls { flex: 1; min-width: 0; }
 .skin-controls > h3:first-child { margin-top: 0; }

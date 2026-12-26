@@ -954,7 +954,6 @@ function renderCapes() {
 function applySkinData(data) {
   skinData = data;
   $('skin-name').textContent = data.name;
-  preview.setName && preview.setName(data.name);
   setVariant(data.variant);
   renderCapes();
   refreshPreview();
