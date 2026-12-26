@@ -15,7 +15,7 @@ Launcher serwera **MelinaSMP** (`pl20.icehost.pl:50094`, NeoForge 1.21.1).
 
 Strona serwera: https://glonft.github.io/modpack/
 
-Bezpośredni link: https://github.com/Glonft/launcher/releases/latest/download/MelinaSMP-Launcher-Setup.exe
+Instalator (plik kończący się na `-Setup.exe`): https://github.com/Glonft/launcher/releases/latest
 
 Przy pierwszym uruchomieniu Windows może pokazać „System Windows ochronił ten komputer”.
 Kliknij **Więcej informacji → Uruchom mimo to** (launcher nie jest podpisany certyfikatem).

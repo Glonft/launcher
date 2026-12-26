@@ -4,7 +4,7 @@
 window.MelinaThemes = [
   { id: 'noc', name: 'Noc', desc: 'Jezioro w świetle księżyca i chatka z latarniami', bg: 'themes/noc.jpg', dim: 30, blur: 0,
     colors: { bg: '#0c1220', card: '#141c2e', accent: '#4fb3ff', second: '#7ee0c3' } },
-  { id: 'glebiny', name: 'Ocean', desc: 'Rafa koralowa i zatopiona świątynia', bg: 'themes/glebiny.jpg', dim: 30, blur: 0,
+  { id: 'glebiny', name: 'Ocean', desc: 'Zatopiona świątynia, wieloryby i smugi światła', bg: 'themes/glebiny.jpg', dim: 30, blur: 0,
     colors: { bg: '#06141c', card: '#0d2230', accent: '#3fd4e0', second: '#7aa8ff' } },
   { id: 'las', name: 'Las', desc: 'Leśne jezioro w porannym słońcu', bg: 'themes/las.jpg', dim: 35, blur: 0,
     colors: { bg: '#0c1712', card: '#15241c', accent: '#6fd36f', second: '#ffd27a' } },

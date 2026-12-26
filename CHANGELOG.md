@@ -8,7 +8,7 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
-## 0.13.0
+## 0.13.0 – 26.12.2026
 - Nowe grafiki wszystkich ośmiu motywów: krajobrazy z bloków ze światłem, mgłą i odbiciami
 - Lista graczy: kafelki są wyśrodkowane, z równym odstępem po obu stronach
 - Kafelek „Ustawienia konta” widać tylko na koncie serwera; na koncie premium znika razem z niepotrzebnym opisem
