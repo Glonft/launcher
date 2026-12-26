@@ -10,6 +10,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 
 ## 0.13.1
 - Prostszy dymek przy przycisku ponownego uruchomienia po pobraniu aktualizacji
+- Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
 
 ## 0.13.0 – 26.12.2026
 - Nowe grafiki wszystkich ośmiu motywów: krajobrazy z bloków ze światłem, mgłą i odbiciami
