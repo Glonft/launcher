@@ -24,7 +24,10 @@ for (const [, f] of html.matchAll(/<(?:script|link|img)[^>]+(?:src|href)="([^":]
 }
 const box = { window: {} };
 vm.runInNewContext(read('renderer/themes.js'), box);
-for (const t of box.window.MelinaThemes) if (!exists(`renderer/${t.bg}`)) errors.push(`motyw ${t.id}: brak tła ${t.bg}`);
+for (const t of box.window.MelinaThemes) {
+  // mini/ = miniatura 640×360 na kafelek w Motywach
+  for (const f of [t.bg, t.bg.replace('themes/', 'themes/mini/')]) if (!exists(`renderer/${f}`)) errors.push(`motyw ${t.id}: brak pliku ${f}`);
+}
 
 // 3. elementy, do których odwołuje się renderer.js, istnieją w index.html albo powstają w kodzie
 const renderer = read('renderer/renderer.js');

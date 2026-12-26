@@ -149,6 +149,8 @@ a.rail-btn { text-decoration: none; }
 .pg-in-down { animation: pg-in-down .3s cubic-bezier(.4, 0, .2, 1) both; }
 .pg-out-up { animation: pg-out-up .16s ease-in both; pointer-events: none; }
 .pg-out-down { animation: pg-out-down .16s ease-in both; pointer-events: none; }
+/* rozmycie liczone w każdej klatce ruchu jest kosztowne – znikająca strona go nie potrzebuje */
+.pg-out-up, .pg-out-up *, .pg-out-down, .pg-out-down * { backdrop-filter: none !important; }
 .page-body { flex: 1; min-height: 0; overflow-y: auto; margin: 6px 24px 22px; padding: 22px 26px 0; border-radius: 22px;
   background: var(--card); border: 1px solid var(--border-strong); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
 .page-body::-webkit-scrollbar-track { margin: 22px 0; }

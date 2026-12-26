@@ -215,6 +215,8 @@ class SkinPreview {
         this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
         this.is3d = true;
+        this.viewer.render(); // pierwsza klatka od razu (przygotowanie karty graficznej), potem czekamy na wejście na stronę
+        this.setActive(false);
         return;
       } catch (e) {
         console.warn('Podgląd 3D niedostępny, używam 2D:', e);
@@ -226,6 +228,11 @@ class SkinPreview {
     this.canvas.height = 32;
     this.canvas.className = 'preview-2d';
     container.append(this.canvas);
+  }
+
+  /** Podgląd rysuje się tylko, gdy widać stronę skina – inaczej obciążałby kartę graficzną w tle. */
+  setActive(on) {
+    if (this.is3d) this.viewer.renderPaused = !on;
   }
 
   async show(skinDataUrl, slim, capeDataUrl) {

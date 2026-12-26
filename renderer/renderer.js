@@ -18,11 +18,18 @@ let accountsState = { active: null, list: [] };
 let currentServer = null;
 
 // ---------- log / postęp ----------
+let logText = '';
+let logTimer = null;
+/** Gra potrafi wypisać setki linii na sekundę, więc okienko logu odświeża się najwyżej co 100 ms. */
 function addLog(msg) {
-  const log = $('log');
-  log.textContent += msg + '\n';
-  if (log.textContent.length > 40000) log.textContent = log.textContent.slice(-30000);
-  log.scrollTop = log.scrollHeight;
+  logText += msg + '\n';
+  if (logText.length > 40000) logText = logText.slice(-30000);
+  logTimer = logTimer || setTimeout(() => {
+    logTimer = null;
+    const log = $('log');
+    log.textContent = logText;
+    log.scrollTop = log.scrollHeight;
+  }, 100);
 }
 /** Log na ekranie Start – wysuwa się przed kafelki (Wydarzenia i Graj chowają się za nim). */
 function setLog(show) {
@@ -290,14 +297,40 @@ function themeEntries() {
 }
 const selKey = () => (presetById(themeSel) ? presetById(themeSel).id : themeSel);
 
+/** Zmniejszony obrazek na kafelek: pełne tła (1920×1080) wczytywane naraz przycinały wejście w Motywy. */
+async function shrinkImage(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  if (img.naturalWidth <= 640) return url;
+  const c = el('canvas', { width: 640, height: Math.max(1, Math.round(img.naturalHeight * 640 / img.naturalWidth)) });
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+const miniCache = new Map(); // klucz obrazka → miniatura
+function mini(key, load) {
+  if (!miniCache.has(key)) {
+    const p = Promise.resolve(load()).then((u) => u && shrinkImage(u).catch(() => u));
+    miniCache.set(key, p);
+    const drop = () => miniCache.delete(key); // nie udało się – następnym razem spróbujemy jeszcze raz
+    p.then((u) => { if (!u) drop(); }, drop);
+  }
+  return miniCache.get(key);
+}
 /** Obrazek na kafelek motywu (null = brak, wtedy przejście koloru głównego w dodatkowy). */
 function tileImage(t) {
-  if (t.kind === 'preset') { const p = presetById(t.key); return Promise.resolve(p ? p.bg : null); }
-  if (t.kind === 'server-theme') return themeImageUrl(`srv:${t.key.slice(4)}`);
-  if (t.kind === 'custom') return themeImageUrl(t.custom.image);
+  const presetMini = (id) => { const p = presetById(id); return p ? p.bg.replace('themes/', 'themes/mini/') : null; };
+  if (t.kind === 'preset') return Promise.resolve(presetMini(t.key));
+  if (t.kind === 'custom' && !t.custom.image) return Promise.resolve(null);
+  if (t.kind === 'custom' && t.custom.image.startsWith('preset:')) return Promise.resolve(presetMini(t.custom.image.slice(7)));
+  if (t.kind === 'custom') return mini(t.custom.image, () => themeImageUrl(t.custom.image));
+  if (t.kind === 'server-theme') {
+    const s = serverThemes().find((x) => x.id === t.key.slice(4));
+    return s && s.image ? mini(JSON.stringify(s.image), () => themeImageUrl(t.key)) : Promise.resolve(null);
+  }
   const bg = lastAppearance && lastAppearance.background;
   if (!bg) return Promise.resolve(null);
-  return serverBgUrl && currentBg === bg.sha1 ? Promise.resolve(serverBgUrl) : L.backgroundImage(bg).catch(() => null);
+  return mini(bg.sha1, () => (serverBgUrl && currentBg === bg.sha1 ? serverBgUrl : L.backgroundImage(bg)));
 }
 /** Kafelek motywu: cały wypełniony tłem motywu + pasek z kółkiem wyboru i nazwą na dole. */
 function themeTile(t, active) {
@@ -967,6 +1000,9 @@ function ensurePreview() {
   preview = new SkinPreview($('skin-viewer'));
   if (!preview.is3d) $('viewer-hint').textContent = 'Podgląd 2D (3D niedostępne)';
 }
+/** Podgląd 3D działa tylko na otwartej stronie skina i w widocznym oknie. */
+function syncPreview() { if (preview) preview.setActive(page === 'skin' && !document.hidden); }
+document.addEventListener('visibilitychange', syncPreview);
 let skinSeq = 0;
 async function openSkin() {
   ensurePreview();
@@ -1093,7 +1129,13 @@ $('btn-play').onclick = () => {
   appState = 'preparing'; updatePlayButton(); L.play();
 };
 
-L.on('log', addLog);
+// Pasek „Uruchamianie gry…” znika, gdy gra otworzy swoje okno (wtedy wypisuje w logu wersję LWJGL), najpóźniej po minucie.
+let gameOpenTimer = null;
+function gameOpened() { clearTimeout(gameOpenTimer); gameOpenTimer = null; $('page-home').classList.remove('busy'); }
+L.on('log', (line) => {
+  addLog(line);
+  if (gameOpenTimer && /Backend library: LWJGL/.test(line)) gameOpened();
+});
 L.on('info', showInfo);
 L.on('progress', ({ label, value }) => {
   $('progress-label').textContent = label;
@@ -1103,6 +1145,8 @@ L.on('state', (s) => {
   appState = s;
   updatePlayButton();
   $('page-home').classList.toggle('busy', s !== 'idle');
+  clearTimeout(gameOpenTimer);
+  gameOpenTimer = s === 'running' ? setTimeout(gameOpened, 60 * 1000) : null;
   if (s === 'idle') { $('progress-label').textContent = 'Gotowy'; $('bar-fill').style.width = '0'; refreshStatus(); }
 });
 L.on('error', (msg) => {
@@ -1853,7 +1897,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- strony (zamiast okien): pasek boczny przełącza zawartość obok ----------
 const PAGES = {
-  skin: { el: 'skin-dialog', enter: () => openSkin() },
+  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); return openSkin(); }, leave: () => preview.setActive(false) },
   home: { el: 'page-home' },
   players: { el: 'players-dialog', enter: () => openPlayers(), leave: () => closePlayers() },
   news: { el: 'page-news' },
@@ -1901,14 +1945,20 @@ function go(p) {
   box.classList.add('animating');
   from.classList.add(down ? 'pg-out-up' : 'pg-out-down');
   to.classList.add(down ? 'pg-in-up' : 'pg-in-down');
-  setTimeout(() => {
+  // koniec liczony od prawdziwego końca ruchu, żeby po opóźnionej klatce strona nie przeskakiwała
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
     from.classList.add('hidden');
     from.classList.remove('pg-out-up', 'pg-out-down');
     to.classList.remove('pg-in-up', 'pg-in-down');
     box.classList.remove('animating');
     pageBusy = false;
     if (pageQueued) { const q = pageQueued; pageQueued = null; go(q); }
-  }, ANIM_MS);
+  };
+  to.onanimationend = (e) => { if (e.target === to) finish(); };
+  setTimeout(finish, ANIM_MS * 2);
 }
 for (const b of document.querySelectorAll('.rail [data-page]')) b.addEventListener('click', () => go(b.dataset.page));
 markRail();
@@ -1917,10 +1967,14 @@ markRail();
 let launcherChangelog = null;
 let serverChangelog = [];
 let clTab = 'launcher';
+let clShown = []; // co jest już na ekranie – bez zmian nie budujemy listy od nowa
 function renderChangelog() {
   $('cl-launcher').classList.toggle('active', clTab === 'launcher');
   $('cl-server').classList.toggle('active', clTab === 'server');
   const list = $('cl-list');
+  const now = [clTab, launcherChangelog, serverChangelog];
+  if (now.every((x, i) => x === clShown[i])) { list.scrollTop = 0; return; }
+  clShown = now;
   const entries = clTab === 'launcher'
     ? (launcherChangelog || []).map((e) => ({ title: `Wersja ${e.version}`, date: e.date, items: e.items }))
     : serverChangelog.map((e) => ({ title: e.title, date: e.date, items: e.items, text: e.text }));

@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.2
+- Płynniejsze przełączanie kart, szczególnie Motywów (małe miniatury zamiast pełnych zdjęć)
+- Podgląd 3D skina nie obciąża już karty graficznej w tle, także podczas gry
+- Pasek „Uruchamianie gry…” znika, gdy gra się otworzy
+
 ## 0.14.1 – 26.12.2026
 - Okno logowania: wszystkie przyciski widoczne od razu, bez przewijania, także przy zapamiętanym koncie i w małym oknie
 - Strona skina bez paska przewijania
