@@ -202,7 +202,7 @@ class SkinPreview {
         this.viewer.autoRotate = false; // postać stoi w miejscu – obraca się tylko myszką
         this.viewer.autoRotateSpeed = 0.6;
         if (this.viewer.controls) {
-          this.viewer.controls.enableZoom = true; // kółko myszy przybliża
+          this.viewer.controls.enableZoom = false; // bez przybliżania kółkiem myszy
           this.viewer.controls.enablePan = false;
           this.viewer.controls.minPolarAngle = Math.PI / 2; // obracanie tylko w lewo i w prawo
           this.viewer.controls.maxPolarAngle = Math.PI / 2;
