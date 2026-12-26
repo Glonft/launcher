@@ -8,6 +8,11 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.3
+- Pierwsze uruchomienie: launcher od razu pokazuje wygląd serwera, bez mignięcia domyślnej nazwy i ikony
+- Główka w lewym górnym rogu pokazuje skin ustawiony w launcherze, także na koncie non-premium
+- Konto non-premium bez własnego skina: na podglądzie stoi Steve
+
 ## 0.14.2 – 26.12.2026
 - Płynniejsze przełączanie kart, szczególnie Motywów (małe miniatury zamiast pełnych zdjęć)
 - Podgląd 3D skina nie obciąża już karty graficznej w tle, także podczas gry

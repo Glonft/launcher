@@ -13,6 +13,45 @@ const el = (tag, props = {}, ...children) => {
 };
 const headUrl = (name, size = 36) => `https://mc-heads.net/avatar/${encodeURIComponent(name)}/${size}`;
 
+// Główki kont z tego komputera: wycinane ze skina ustawionego w launcherze (mc-heads zna tylko skiny premium).
+const HEADS_KEY = 'melina.heads';
+let heads = {};
+try { heads = JSON.parse(localStorage.getItem(HEADS_KEY)) || {}; } catch { /* zostaje puste */ }
+const headKey = (a) => `${a.type === 'microsoft' ? 'ms' : 'np'}:${a.name}`;
+/** Adres główki konta; konto non-premium bez własnego skina ma główkę Steve'a. */
+const accountHead = (a) => heads[headKey(a)] || (a.type === 'microsoft' ? headUrl(a.name) : heads.steve || '');
+function cutHead(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = reject;
+    img.onload = () => {
+      const c = el('canvas', { width: 8, height: 8 });
+      const g = c.getContext('2d');
+      const k = img.width / 64;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, 8 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8);
+      g.drawImage(img, 40 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8); // czapka
+      resolve(c.toDataURL('image/png'));
+    };
+    img.src = url;
+  });
+}
+function paintHeads() {
+  const { active, remembered } = accountsState;
+  if (active) $('rail-head').style.backgroundImage = `url("${accountHead(active)}")`;
+  if (remembered) $('rem-img').style.backgroundImage = `url("${accountHead(remembered)}")`;
+}
+/** Zapamiętuje główkę z aktualnego skina konta (dataUrl = null: brak własnego skina). */
+async function updateHead(a, dataUrl) {
+  if (!a) return;
+  try {
+    if (dataUrl) heads[headKey(a)] = await cutHead(dataUrl); else delete heads[headKey(a)];
+    if (!heads.steve) heads.steve = await cutHead('steve.png');
+    localStorage.setItem(HEADS_KEY, JSON.stringify(heads));
+  } catch { /* zostaje poprzednia główka */ }
+  paintHeads();
+}
+
 let appState = 'idle';
 let accountsState = { active: null, list: [] };
 let currentServer = null;
@@ -92,15 +131,17 @@ function applyAppearance(a) {
   $('brand-name').textContent = name;
   // ikona z panelu: w górnym pasku i w oknie logowania
   const setIcon = (u) => { $('brand-icon').src = u; for (const i of document.querySelectorAll('.login-logo')) i.src = u; };
-  if (a && a.icon) L.image(a.icon).then((u) => { if (u) setIcon(u); }).catch(() => {}); else setIcon('app-icon.png');
+  let icon = null;
+  if (a && a.icon) icon = L.image(a.icon).then((u) => { if (u) setIcon(u); }).catch(() => {}); else setIcon('app-icon.png');
   try { localStorage.setItem('melina.appearance', JSON.stringify({ colors: (a && a.colors) || null })); } catch { /* bez znaczenia */ }
   const l = (a && a.layout) || {};
   applyRail(l);
   lastTiles = (a && a.tiles) || null;
   lastAppearance = a || null;
-  applyLook();
+  lookReady = Promise.all([icon, applyLook()]);
   renderThemes();
 }
+let lookReady = null; // gotowy wygląd z panelu (ikona i tło) – czeka na to zasłona startowa
 
 // ---------- okno potwierdzenia (zamiast systemowego confirm() – po nim pola tekstowe w Electronie potrafią przestać działać) ----------
 function askConfirm(text, { ok = 'Tak', cancel = 'Anuluj', danger = false } = {}) {
@@ -255,6 +296,12 @@ async function applyLook({ animate = false } = {}) {
       }
       url = serverBgUrl;
     } else { currentBg = null; serverBgUrl = null; }
+  }
+  if (url && document.body.classList.contains('booting')) { // tło ma być od razu, gdy zniknie zasłona
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => {});
+    if (my !== lookToken) return;
   }
   const layer = $('bg-layer');
   const css = url ? `url("${url}")` : '';
@@ -786,7 +833,9 @@ function renderAccounts(state) {
   showRemembered(state.remembered);
   if (!a) { openAddAccount(true); return; }
   closeAddAccount();
-  $('rail-head').style.backgroundImage = `url("${headUrl(a.name)}")`;
+  paintHeads();
+  // skin non-premium jest na dysku, więc główka jest dobra od razu; premium odświeży się razem ze skinem
+  if (a.type !== 'microsoft') L.getSkin({ cached: true }).then((d) => { if (d && accountsState.active && accountsState.active.id === a.id) updateHead(a, d.dataUrl); }).catch(() => {});
   if (page === 'settings') loadAccountEmail(); // zmiana konta przy otwartych ustawieniach
 }
 
@@ -810,7 +859,7 @@ function showRemembered(r) {
   $('rem-divider').classList.toggle('hidden', !on);
   if (!on) return;
   $('rem-name').textContent = r.name;
-  $('rem-img').style.backgroundImage = `url("${headUrl(r.name)}")`;
+  $('rem-img').style.backgroundImage = `url("${accountHead(r)}")`;
   $('rem-pick').onclick = async () => {
     if (r.type === 'microsoft') { try { renderAccounts(await L.selectAccount(r.id)); } catch (e) { $('login-error').textContent = cleanErr(e); } return; }
     $('nick').value = r.name;
@@ -957,7 +1006,9 @@ function refreshPreview() {
   if (!preview || !skinData) return;
   const capeId = effectiveCapeId();
   const cape = capeId && skinData.capes.find((c) => c.id === capeId);
-  preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl, variant() === 'slim', cape ? cape.dataUrl : null);
+  // konto bez własnego skina: Steve zamiast pustego miejsca
+  const steve = variant() === 'slim' ? 'steve-slim.png' : 'steve.png';
+  preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null);
   for (const t of document.querySelectorAll('.cape')) t.classList.toggle('selected', (t.dataset.id || null) === (capeId || null));
 }
 
@@ -987,6 +1038,7 @@ function renderCapes() {
 function applySkinData(data) {
   skinData = data;
   $('skin-name').textContent = data.name;
+  if (accountsState.active && accountsState.active.name === data.name) updateHead(accountsState.active, data.dataUrl);
   setVariant(data.variant);
   renderCapes();
   refreshPreview();
@@ -1085,6 +1137,7 @@ async function saveSkin() {
       if (!sameAccount()) return;
       skinData = { ...d, variant: model };
       if (pickedSkin === file) pickedSkin = null;
+      updateHead(accountsState.active, skinData.dataUrl);
     }
     if (capeChanged) {
       status('Zapisywanie peleryny…');
@@ -1518,6 +1571,15 @@ function showChanges(title, entries) {
 $('btn-changes-close').onclick = () => $('changes').classList.add('hidden');
 
 // ---------- start ----------
+/** Zdejmuje zasłonę startową, gdy ikona i tło są już na ekranie (najpóźniej po 3 s). */
+async function uncover() {
+  if (!document.body.classList.contains('booting')) return;
+  await Promise.race([lookReady, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.body.classList.remove('booting');
+    setTimeout(() => $('boot').classList.add('hidden'), 300);
+  }));
+}
 async function init() {
   const a = await L.getApp();
   document.title = a.appName;
@@ -1528,10 +1590,16 @@ async function init() {
   if (a.portable) $('version-info').dataset.portable = '1';
   renderVersionInfo();
   showInfo(a.info);
+  // Pierwszy start: wygląd serwera dopiero się pobiera, więc zamiast domyślnego pokazujemy zasłonę.
+  const known = !!(a.info && a.info.appearance);
+  if (known) uncover();
   if (a.whatsNew && a.whatsNew.length) showChanges(`Co nowego w wersji ${a.version}`, a.whatsNew);
   renderAccounts(await L.getAccounts());
   showUpdate(await L.getUpdate());
-  showInfo(await L.refreshInfo()); // świeże newsy/adres z sieci
+  const slow = setTimeout(uncover, 8000); // wolny internet – nie czekamy w nieskończoność
+  showInfo(await L.refreshInfo().catch(() => null)); // świeże newsy/adres z sieci
+  clearTimeout(slow);
+  uncover();
   refreshStatus();
   setInterval(refreshStatus, 30 * 1000);
   refreshRam();
@@ -1543,7 +1611,7 @@ async function init() {
     if (accountsState.active && !skinData) L.getSkin({ cached: true }).then((d) => { if (d && !skinData && page !== 'skin') applySkinData(d); }).catch(() => {});
   });
 }
-init();
+init().catch((e) => { document.body.classList.remove('booting'); addLog(`Błąd startu: ${cleanErr(e)}`); });
 
 // ---------- Moje mody ----------
 

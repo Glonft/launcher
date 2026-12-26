@@ -43,6 +43,12 @@ body {
 .drag-strip { position: fixed; top: 0; left: 0; right: 0; height: 30px; -webkit-app-region: drag; z-index: 30; }
 .win-ctrl { position: fixed; top: 8px; right: 12px; z-index: 60; display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
 .brand { position: fixed; top: 10px; left: 18px; z-index: 60; display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14px; letter-spacing: .01em; pointer-events: none; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+/* zasłona startowa: znika dopiero, gdy wygląd serwera (nazwa, ikona, kolory, tło) jest gotowy */
+#boot { position: fixed; inset: 0; z-index: 95; background: var(--bg); display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+.booting #boot { opacity: 1; transition: none; }
+#boot span { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
+.booting .win-ctrl { z-index: 96; }
+body.no-anim #boot { transition: none; }
 .brand img { width: 28px; height: 28px; border-radius: 8px; image-rendering: auto; }
 .app { padding-top: 40px; }
 .drag-strip { height: 48px; }
