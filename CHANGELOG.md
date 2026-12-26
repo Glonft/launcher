@@ -13,7 +13,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Kafelek „Ustawienia gry” na koncie premium znów zajmuje połowę szerokości
 - Krótsza lista „Po uruchomieniu gry” w ustawieniach
 - Podgląd skina: postać na środku, bez szarego tła i bez przełącznika elytry, nick nie zasłania włosów
-- Nowe animacje postaci: co jakiś czas przeciąga się albo ogląda swoje ręce i płynnie wraca do stania
+- Postać stoi lekko obrócona w lewo i co jakiś czas ogląda swoje ręce, po czym płynnie wraca do stania
 - Rodzaj skina nazywa się teraz „Szeroki” i „Smukły”
 
 ## 0.13.0 – 26.12.2026

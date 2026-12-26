@@ -61,24 +61,6 @@ const hold = (x, a, b, c, d) => ease(x, a, b) * (1 - ease(x, c, d));
 // Każdy gest zwraca odchylenie od zwykłego stania; na początku i na końcu wszystko jest zerem,
 // więc postać zawsze płynnie wchodzi w gest i wraca do stania. side = 1 albo -1 (od której strony zaczyna).
 const GESTURES = {
-  /** Przeciąganie się: ręce bokiem nad głowę, odchylenie w tył, skłon w jedną i drugą stronę. */
-  stretch: {
-    time: 6.6,
-    pose(t, side) {
-      const up = hold(t, 0.1, 1.7, 4.7, 6.4);
-      const top = hold(t, 1.2, 2.1, 4.3, 5.3);
-      const lean = hold(t, 1.7, 2.6, 2.9, 3.7) - hold(t, 2.9, 3.8, 4.1, 5.1);
-      const shake = Math.sin(t * 19) * 0.012 * top; // lekkie napięcie mięśni
-      const mid = Math.sin(Math.PI * up); // w połowie drogi ręce idą trochę przodem
-      return {
-        head: [-0.3 * top, 0.12 * side * lean, 0.1 * side * lean],
-        right: [-0.55 * mid, 0, -3.0 * up + shake],
-        left: [-0.55 * mid, 0, 3.0 * up + shake],
-        pitch: -0.09 * top,
-        lean: 0.13 * side * lean,
-      };
-    },
-  },
   /** Patrzenie na ręce: obie w górę przed siebie, najpierw jedna, potem druga obraca się przed oczami. */
   hands: {
     time: 7.4,
@@ -97,7 +79,6 @@ const GESTURES = {
         right: [-1.12 * up - 0.2 * r[0] + sway, 1.5 * r[1], 0.16 * up],
         left: [-1.12 * up - 0.2 * l[0] - sway, -1.5 * l[1], -0.16 * up],
         pitch: 0.05 * look,
-        lean: 0,
       };
     },
   },
@@ -126,16 +107,12 @@ class IdleWithGestures {
     if (this.gesture) {
       this.t += dt;
       if (this.t >= GESTURES[this.gesture].time) {
-        this.last = this.gesture;
         this.gesture = null;
         this.next = this.time + 7 + Math.random() * 8;
       }
     } else if (this.time >= this.next) {
       const names = Object.keys(GESTURES);
-      // zwykle na zmianę, czasem ten sam gest dwa razy
-      const other = names.filter((n) => n !== this.last);
-      const pool = Math.random() < 0.8 ? other : names;
-      this.play(pool[Math.floor(Math.random() * pool.length)]);
+      this.play(names[Math.floor(Math.random() * names.length)]);
     }
     this.apply(player);
   }
@@ -144,7 +121,7 @@ class IdleWithGestures {
     const { skin, cape } = player;
     const breath = Math.cos(this.time * 2) * 0.03;
     const p = this.gesture ? GESTURES[this.gesture].pose(this.t, this.side)
-      : { head: [0, 0, 0], right: [0, 0, 0], left: [0, 0, 0], pitch: 0, lean: 0 };
+      : { head: [0, 0, 0], right: [0, 0, 0], left: [0, 0, 0], pitch: 0 };
     skin.head.rotation.set(p.head[0] + Math.sin(this.time) * 0.012, p.head[1], p.head[2]);
     skin.body.rotation.set(0, 0, 0);
     skin.rightArm.rotation.set(p.right[0], p.right[1], p.right[2] - breath - 0.063);
@@ -152,7 +129,7 @@ class IdleWithGestures {
     cape.rotation.set(0.19 + Math.sin(this.time * 2) * 0.01, Math.PI, 0);
 
     // pochylenie tułowia: wszystko nad biodrami obraca się razem wokół bioder, nogi stoją
-    const bend = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(p.pitch, 0, p.lean));
+    const bend = skin.body.quaternion.clone().setFromEuler(skin.body.rotation.clone().set(p.pitch, 0, 0));
     const tilt = (part, x, y, z, hip) => {
       part.position.set(x, y - hip, z).applyQuaternion(bend);
       part.position.y += hip;
@@ -160,10 +137,8 @@ class IdleWithGestures {
     };
     tilt(skin.head, 0, 0, 0, -12);
     tilt(skin.body, 0, -6, 0, -12);
-    // im wyżej ręka, tym dalej bark od głowy – uniesione ręce nie wchodzą w głowę
-    const out = (z) => 1.1 * (1 - Math.cos(z));
-    tilt(skin.rightArm, -5 - out(p.right[2]), -2, 0, -12);
-    tilt(skin.leftArm, 5 + out(p.left[2]), -2, 0, -12);
+    tilt(skin.rightArm, -5, -2, 0, -12);
+    tilt(skin.leftArm, 5, -2, 0, -12);
     tilt(cape, 0, 8, -2, -4);
   }
 }
@@ -191,6 +166,7 @@ class SkinPreview {
         if (this.viewer.cameraLight) this.viewer.cameraLight.intensity = 0.6;
         if ('fov' in this.viewer) this.viewer.fov = 45;
         this.viewer.playerWrapper.position.y = -3.5; // nick + postać razem na środku podglądu
+        this.viewer.playerWrapper.rotation.y = -0.42; // postać stoi lekko obrócona w lewo
         this.viewer.animation = new IdleWithGestures();
         this.is3d = true;
         const hint = document.getElementById('viewer-hint');
