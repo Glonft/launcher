@@ -126,24 +126,103 @@ pub fn toggle_max(h: &AppHandle) {
     }
 }
 pub fn restore(h: &AppHandle) {
+    #[cfg(windows)]
+    if h.tray_by_id(TRAY).is_some() {
+        return show_from_tray(h);
+    }
     if let Some(w) = main_window(h).filter(|w| w.is_minimized().unwrap_or(false)) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
 }
 
-/// Tytuł i ikona okna z panelu (ikona pliku .exe jest wbudowana przy budowaniu).
-pub async fn apply_icon(h: &AppHandle, m: &Value) {
-    let Some(w) = main_window(h) else { return };
-    let _ = w.set_title(&manifest::app_name(m).unwrap_or_else(|| format!("{} Launcher", cfg_str("appName"))));
+// ---------- zasobnik (obok zegara) ----------
+
+#[cfg(windows)]
+const TRAY: &str = "launcher";
+
+/// Chowa launcher do zasobnika. Ikona istnieje tylko wtedy, gdy okno jest ukryte.
+#[cfg(windows)]
+pub async fn hide_to_tray(h: &AppHandle, m: &Value, en: bool) {
+    let name = app_title(m);
+    let icon = panel_icon(m).await;
+    let h2 = h.clone();
+    // ikona zasobnika musi powstać w głównym wątku
+    let _ = h.run_on_main_thread(move || {
+        let Some(w) = main_window(&h2) else { return };
+        // zminimalizowane okno wstrzymuje też rysowanie strony w tle
+        let _ = w.minimize();
+        // bez ikony nie byłoby jak wrócić do launchera – wtedy zostaje na pasku zadań
+        if add_tray(&h2, &name, icon, en).is_ok() {
+            let _ = w.hide();
+        }
+    });
+}
+#[cfg(windows)]
+fn add_tray(h: &AppHandle, name: &str, icon: Option<tauri::image::Image<'static>>, en: bool) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    if h.tray_by_id(TRAY).is_some() {
+        return Ok(());
+    }
+    let (open, quit) = if en { ("Show launcher", "Close launcher") } else { ("Pokaż launcher", "Zamknij launcher") };
+    let menu = Menu::with_items(h, &[&MenuItem::with_id(h, "tray-open", open, true, None::<&str>)?, &MenuItem::with_id(h, "tray-quit", quit, true, None::<&str>)?])?;
+    let icon = icon.or_else(|| h.default_window_icon().cloned()).ok_or(tauri::Error::WindowNotFound)?;
+    TrayIconBuilder::with_id(TRAY)
+        .icon(icon)
+        .tooltip(name)
+        .menu(&menu)
+        .show_menu_on_left_click(false) // lewy przycisk od razu otwiera launcher
+        .on_menu_event(|h, e| match e.id().as_ref() {
+            "tray-open" => show_from_tray(h),
+            "tray-quit" => h.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|t, e| {
+            if matches!(e, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
+                show_from_tray(t.app_handle());
+            }
+        })
+        .build(h)?;
+    Ok(())
+}
+#[cfg(windows)]
+fn show_from_tray(h: &AppHandle) {
+    if let Some(w) = main_window(h) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    // usunięcie dopiero po obsłużeniu kliknięcia, które mogło przyjść z tej samej ikony
+    let h2 = h.clone();
+    tauri::async_runtime::spawn(async move {
+        let h3 = h2.clone();
+        let _ = h2.run_on_main_thread(move || drop(h3.remove_tray_by_id(TRAY)));
+    });
+}
+#[cfg(not(windows))]
+pub async fn hide_to_tray(h: &AppHandle, _: &Value, _: bool) {
+    minimize(h);
+}
+
+fn app_title(m: &Value) -> String {
+    manifest::app_name(m).unwrap_or_else(|| format!("{} Launcher", cfg_str("appName")))
+}
+async fn panel_icon(m: &Value) -> Option<tauri::image::Image<'static>> {
     let img = match images::cached(&manifest::appearance(m)["icon"], "images", "ikona").await.ok().flatten() {
         Some(p) => image::open(p).ok(),
         None => image::load_from_memory(include_bytes!("../../renderer/app-icon.png")).ok(),
-    };
-    if let Some(i) = img {
-        let i = i.thumbnail(256, 256).to_rgba8();
-        let (x, y) = i.dimensions();
-        let _ = w.set_icon(tauri::image::Image::new_owned(i.into_raw(), x, y));
+    }?;
+    let i = img.thumbnail(256, 256).to_rgba8();
+    let (x, y) = i.dimensions();
+    Some(tauri::image::Image::new_owned(i.into_raw(), x, y))
+}
+/// Tytuł i ikona okna z panelu (ikona pliku .exe jest wbudowana przy budowaniu).
+pub async fn apply_icon(h: &AppHandle, m: &Value) {
+    let Some(w) = main_window(h) else { return };
+    let _ = w.set_title(&app_title(m));
+    if let Some(i) = panel_icon(m).await {
+        let _ = w.set_icon(i);
     }
 }
 

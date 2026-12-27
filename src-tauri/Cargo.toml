@@ -40,6 +40,7 @@ arboard = { version = "3", default-features = false }
 open = "5"
 
 [target.'cfg(windows)'.dependencies]
+tauri = { version = "2.13", features = ["tray-icon"] } # zasobnik tylko na Windows: na Linuksie wymagałby dodatkowej biblioteki
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

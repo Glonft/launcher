@@ -272,8 +272,10 @@ impl App {
         ui.state("running");
         self.game_started.store(now_ms(), SeqCst);
         self.update_presence();
-        if s["afterLaunch"] == "minimize" {
-            crate::window::minimize(&self.handle);
+        match s["afterLaunch"].as_str() {
+            Some("minimize") => crate::window::minimize(&self.handle),
+            Some("tray") => crate::window::hide_to_tray(&self.handle, &m, s["lang"] == "en").await,
+            _ => {}
         }
         let a = self.clone();
         tauri::async_runtime::spawn(async move {

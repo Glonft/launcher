@@ -11,6 +11,8 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 ## 0.14.4
 - Częste zmienianie peleryny lub skina nie pokazuje już błędu o wygasłej sesji: launcher rzadziej pyta Mojang, a po przekroczeniu limitu sam zapisuje zmianę po chwili
 - Usunięty napis „Zapisywanie peleryny…” pod pelerynami
+- Nowa opcja w ustawieniach „Po uruchomieniu gry”: „Ukryj w zasobniku” (Windows) – launcher znika z paska zadań, wraca po kliknięciu ikony obok zegara albo po zamknięciu gry
+- Ładniejsza ikona młotka przy przycisku „Uruchom grę”
 
 ## 0.14.3 – 27.12.2026
 - Pierwsze uruchomienie: launcher od razu pokazuje wygląd serwera, bez mignięcia domyślnej nazwy i ikony
