@@ -1102,6 +1102,7 @@ async function deleteSkin(s) {
 }
 const svgIcon = (path, size) => { const s = el('span', { className: 'ico' }); s.innerHTML = `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`; return s; };
 function renderSaved() {
+  if (skinDrag) { skinDrag.render = true; return; } // odświeży się po upuszczeniu kafelka
   $('btn-skin-pick').disabled = !skinData;
   const saved = (skinData && skinData.saved) || [];
   $('saved-skins').replaceChildren(...saved.map((s) => {
@@ -1197,10 +1198,93 @@ $('se-save').onclick = async () => {
 };
 
 /** Zwijanie listy zapisanych skinów (zapamiętywane). */
+let foldTimer = null;
 function foldSaved(fold) {
+  const box = $('saved-fold');
   $('saved-toggle').setAttribute('aria-expanded', String(!fold));
-  $('saved-skins').classList.toggle('hidden', fold);
+  if (box.classList.contains('folded') === fold) return;
+  box.classList.add('moving');
+  box.classList.toggle('folded', fold);
+  clearTimeout(foldTimer);
+  foldTimer = setTimeout(() => box.classList.remove('moving'), 300);
 }
+
+// ---------- przeciąganie zapisanych skinów ----------
+// Kafelek idzie za kursorem, a pozostałe płynnie robią mu miejsce. Zwykłe kliknięcie nadal zakłada skina.
+let skinDrag = null; // { tile, id, x, y, dx, dy, on, render } – on: kursor ruszył się na tyle, że to już przeciąganie
+const SKIN_MOVE = { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' };
+const savedTiles = () => [...$('saved-skins').querySelectorAll('.saved-skin')];
+/** Przestawia kafelki funkcją `move`, a każdy poza przeciąganym płynnie dojeżdża na nowe miejsce. */
+function shiftTiles(move) {
+  const tiles = savedTiles().filter((t) => t !== skinDrag.tile);
+  const from = tiles.map((t) => t.getBoundingClientRect());
+  move();
+  if (!animOn) return;
+  tiles.forEach((t, i) => {
+    for (const a of t.getAnimations()) a.cancel();
+    const to = t.getBoundingClientRect();
+    const [x, y] = [from[i].left - to.left, from[i].top - to.top];
+    if (x || y) t.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], SKIN_MOVE);
+  });
+}
+function followPointer() {
+  const d = skinDrag;
+  const box = $('saved-skins');
+  const r = box.getBoundingClientRect();
+  // nad czyim miejscem jest kursor (offset* nie zmienia się w trakcie animacji)
+  const [px, py] = [d.x - r.left, d.y - r.top];
+  const over = savedTiles().find((t) => t !== d.tile && px >= t.offsetLeft && px < t.offsetLeft + t.offsetWidth && py >= t.offsetTop && py < t.offsetTop + t.offsetHeight);
+  if (over) {
+    const after = d.tile.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+    shiftTiles(() => (after ? over.after(d.tile) : over.before(d.tile)));
+  }
+  d.tile.style.transform = `translate(${px - d.dx - d.tile.offsetLeft}px, ${py - d.dy - d.tile.offsetTop}px) scale(1.04)`;
+}
+$('saved-skins').addEventListener('dragstart', (e) => e.preventDefault());
+$('saved-skins').addEventListener('pointerdown', (e) => {
+  const tile = e.target.closest('.saved-skin');
+  if (!tile || e.button !== 0 || skinDrag || e.target.closest('.acts button')) return;
+  const r = tile.getBoundingClientRect();
+  skinDrag = { tile, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false, render: false };
+});
+window.addEventListener('pointermove', (e) => {
+  const d = skinDrag;
+  if (!d || e.pointerId !== d.id) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.on = true;
+    $('saved-skins').setPointerCapture(d.id); // kursor może wyjść poza listę, a klik nie trafi już w kafelek
+    $('saved-skins').classList.add('dragging');
+    d.tile.classList.add('drag');
+  }
+  [d.x, d.y] = [e.clientX, e.clientY];
+  followPointer();
+});
+document.addEventListener('scroll', () => { if (skinDrag && skinDrag.on) followPointer(); }, true);
+function dropSkin(e) {
+  const d = skinDrag;
+  if (!d || (e && e.pointerId !== d.id)) return;
+  skinDrag = null;
+  if (d.on) {
+    const { tile } = d;
+    const at = tile.style.transform;
+    tile.style.transform = '';
+    $('saved-skins').classList.remove('dragging');
+    const done = () => tile.classList.remove('drag');
+    if (animOn) tile.animate([{ transform: at }, { transform: 'none' }], SKIN_MOVE).finished.then(done, done); else done();
+    const ids = savedTiles().map((t) => t.dataset.id);
+    if (skinData && ids.join() !== skinData.saved.map((s) => s.id).join()) {
+      ++skinSeq; // trwające sprawdzanie zna jeszcze starą kolejność
+      const place = (s) => ids.indexOf(s.id);
+      skinData.saved.sort((a, b) => place(a) - place(b));
+      L.orderSkins(skinData.saved.map((s) => s.id)).catch((err) => { $('skin-error').textContent = cleanErr(err); });
+    }
+  }
+  if (d.render) { renderSaved(); if (skinData) refreshPreview(); }
+}
+window.addEventListener('pointerup', dropSkin);
+window.addEventListener('pointercancel', dropSkin);
+window.addEventListener('blur', () => dropSkin());
 foldSaved(localStorage.getItem('melina.skinsFolded') === '1');
 $('saved-toggle').onclick = () => {
   const fold = $('saved-toggle').getAttribute('aria-expanded') === 'true';

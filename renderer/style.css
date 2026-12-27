@@ -304,10 +304,19 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .saved-toggle svg { transition: transform .18s; }
 .saved-toggle[aria-expanded=false] svg { transform: rotate(180deg); }
 .add-skin { display: flex; align-items: center; gap: 8px; border-radius: 12px; white-space: nowrap; }
-.saved-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.saved-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; position: relative; min-height: 0; }
+/* płynne zwijanie listy; przycinanie tylko w trakcie, żeby przeciągany kafelek mógł wystawać */
+.saved-fold { display: grid; grid-template-rows: 1fr; margin-bottom: 14px; transition: grid-template-rows .28s cubic-bezier(.4, 0, .2, 1), opacity .22s ease, visibility .28s; }
+.saved-fold.folded { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.saved-fold.folded .saved-skins, .saved-fold.moving .saved-skins { overflow: hidden; }
+body.no-anim .saved-fold { transition: none; }
 .saved-skins .hint { grid-column: 1 / -1; margin: 0; }
 .saved-skin { position: relative; aspect-ratio: 178 / 230; }
-.saved-skin .wear { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 2px solid var(--line); border-radius: 16px; background: var(--inner); }
+.saved-skin .wear { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 1.5px solid var(--line); border-radius: 16px; background: var(--inner); }
+/* przeciąganie w inne miejsce */
+.saved-skins.dragging, .saved-skins.dragging * { cursor: grabbing !important; }
+.saved-skin.drag { z-index: 5; }
+.saved-skin.drag .wear { box-shadow: 0 12px 28px rgba(0, 0, 0, .5); background-color: var(--card); }
 /* pod kursorem rozjaśnia się samo tło, nie postać */
 .saved-skin .wear:hover:not(:disabled) { filter: none; }
 .saved-skin:hover .wear { background-image: linear-gradient(rgba(255, 255, 255, .08), rgba(255, 255, 255, .08)); }
@@ -317,7 +326,10 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .saved-skin .tick { position: absolute; top: 8px; right: 8px; display: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-strong); color: var(--on-accent); align-items: center; justify-content: center; pointer-events: none; }
 .saved-skin.selected .tick { display: flex; }
 .saved-skin .acts { position: absolute; left: 7px; right: 7px; bottom: 7px; display: flex; gap: 5px; opacity: 0; pointer-events: none; transition: opacity .12s; }
-.saved-skin:hover .acts, .saved-skin:focus-within .acts { opacity: 1; pointer-events: auto; }
+.saved-skin:hover .acts, .saved-skin:focus-within .acts { opacity: 1; }
+.saved-skins.dragging .acts { opacity: 0; }
+/* klikalne są tylko same przyciski – puste miejsce obok nich należy do kafelka */
+.saved-skin .acts button { pointer-events: auto; }
 .saved-skin .acts button { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border-radius: 9px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 .saved-skin .acts .ico, .saved-skin .acts svg { display: block; }
 .saved-skin.selected .del { display: none !important; }

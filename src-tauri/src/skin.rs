@@ -165,8 +165,21 @@ fn inspect(b: &[u8]) -> Res<(String, &'static str)> {
 fn list_in(dir: &Path) -> Vec<Value> {
     let mut v: Vec<Value> = std::fs::read_dir(dir).into_iter().flatten().flatten()
         .filter_map(|f| read_json(&f.path())).filter(|s| s["id"].is_string() && s["dataUrl"].is_string()).collect();
-    v.sort_by_key(|s| std::cmp::Reverse(s["at"].as_u64()));
+    // najpierw skiny dodane po ostatnim przeciąganiu (od najnowszego), potem kolejność ustawiona przez gracza
+    let order = order_in(dir);
+    v.sort_by_key(|s| (order.iter().position(|id| s["id"] == **id).map_or(0, |i| i + 1), std::cmp::Reverse(s["at"].as_u64())));
     v
+}
+fn order_in(dir: &Path) -> Vec<String> {
+    read_json(&dir.join("order.json")).map(|o| arr(&o).iter().map(text).collect()).unwrap_or_default()
+}
+fn set_order_in(dir: &Path, ids: &[String]) -> Res<()> {
+    write_atomic(&dir.join("order.json"), json!(ids).to_string().as_bytes())
+}
+/// Kolejność ustawiona przeciąganiem.
+pub fn set_order(ids: &Value) -> Res<()> {
+    let ids: Vec<String> = arr(ids).iter().map(text).filter(|id| is_sha1(id)).collect();
+    set_order_in(&saved_dir(), &ids)
 }
 fn add_in(dir: &Path, b: &[u8]) -> Res<Value> {
     let (id, variant) = inspect(b)?;
@@ -229,6 +242,14 @@ fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
     write_atomic(&target, s.to_string().as_bytes())?;
     if target != file {
         std::fs::remove_file(&file).map_err(es)?;
+        // skin z nową teksturą zostaje na miejscu starego
+        let mut order = order_in(dir);
+        let new = text(&s["id"]);
+        order.retain(|x| *x != new);
+        if let Some(old) = order.iter_mut().find(|x| *x == id) {
+            *old = new;
+            set_order_in(dir, &order)?;
+        }
     }
     Ok(s)
 }
@@ -337,6 +358,17 @@ mod tests {
         assert!(e["id"] != *worn && e["texture"].is_null() && e["at"] == list_in(&dir).iter().find(|x| x["id"] == e["id"]).unwrap()["at"]);
         assert_eq!(list_in(&dir).len(), 2);
         assert!(edit_in(&dir, &worn, &json!({})).is_err());
+
+        // kolejność z przeciągania zostaje, także po zmianie tekstury; nowy skin trafia na początek
+        let ids = || list_in(&dir).iter().map(|s| text(&s["id"])).collect::<Vec<_>>();
+        let swapped: Vec<String> = ids().into_iter().rev().collect();
+        set_order_in(&dir, &swapped).unwrap();
+        assert_eq!(ids(), swapped);
+        let e = edit_in(&dir, &swapped[0], &json!({ "variant": "slim", "cape": "", "dataUrl": data_url("image/png", &png([8, 8, 8, 255], [0; 4])) })).unwrap();
+        assert_eq!(ids(), [text(&e["id"]), swapped[1].clone()]);
+        let new = add_in(&dir, &png([3, 3, 3, 255], [0; 4])).unwrap();
+        assert_eq!(ids()[0], text(&new["id"]));
+        std::fs::remove_file(saved_file(&dir, &text(&new["id"])).unwrap()).unwrap();
 
         // konto bez skina
         let none = with_saved_in(&dir, json!({ "variant": "classic", "dataUrl": null }));

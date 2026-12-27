@@ -666,6 +666,10 @@ impl App {
                 let b = std::fs::read(&p).map_err(es)?;
                 if ch == "skin:pick" { skin::save(&b)? } else { skin::read_texture(&b)? }
             }
+            "skin:order" => {
+                skin::set_order(arg(a, 0))?;
+                Value::Null
+            }
             "skin:edit" => skin::edit_saved(&s(0), arg(a, 1))?,
             "skin:remove" => {
                 skin::remove_saved(&s(0))?;

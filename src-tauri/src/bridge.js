@@ -16,7 +16,7 @@
     getAccounts: 'accounts:get', addOffline: 'accounts:addOffline', addMicrosoft: 'accounts:addMicrosoft', selectAccount: 'accounts:select',
     removeAccount: 'accounts:remove', logout: 'accounts:logout', loginServer: 'accounts:loginServer', registerServer: 'accounts:registerServer',
     forgotPassword: 'accounts:forgot', myEmail: 'accounts:myEmail', changeEmail: 'accounts:changeEmail',
-    getSkin: 'skin:get', pickSkin: 'skin:pick', removeSkin: 'skin:remove', editSkin: 'skin:edit', pickTexture: 'skin:pickTexture', setSkin: 'skin:set', resetSkin: 'skin:reset', setCape: 'skin:setCape', copySkinCommand: 'skin:copyCommand',
+    getSkin: 'skin:get', pickSkin: 'skin:pick', removeSkin: 'skin:remove', editSkin: 'skin:edit', orderSkins: 'skin:order', pickTexture: 'skin:pickTexture', setSkin: 'skin:set', resetSkin: 'skin:reset', setCape: 'skin:setCape', copySkinCommand: 'skin:copyCommand',
     play: 'game:play', cancelPlay: 'game:cancel', repair: 'game:repair', openFolder: 'game:openFolder', openExternal: 'open:external',
     myMods: 'mymods:list', myModsSearch: 'mymods:search', myModsPackIds: 'mymods:packIds', myModsAddModrinth: 'mymods:addModrinth',
     myModsNeedIris: 'mymods:needIris', myModsInstalled: 'mymods:installed', myModsAddFile: 'mymods:addFile', myModsToggle: 'mymods:toggle',
