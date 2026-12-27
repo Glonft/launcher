@@ -1454,10 +1454,7 @@ async function openSettings() {
   winSize = { width: s.width, height: s.height };
   setDisplayMode(!!s.fullscreen);
   $('ui-anim').checked = s.uiAnim !== false;
-  // zasobnik jest tylko w wersji na Windows (na Linuksie nie każdy pulpit go pokazuje)
-  if (!/Windows/.test(navigator.userAgent)) for (const o of document.querySelectorAll('#after-launch option[value=tray]')) o.remove();
   $('after-launch').value = s.afterLaunch;
-  if (!$('after-launch').value) $('after-launch').value = 'minimize';
   $('game-dir').value = s.gameDir;
   $('discord-rpc').checked = s.discordRpc !== false;
   $('discord-rpc-button').checked = !!s.discordRpcButton;

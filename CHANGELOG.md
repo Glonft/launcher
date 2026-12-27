@@ -8,6 +8,9 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.6
+- Usunięta opcja „Ukryj w zasobniku”: po uruchomieniu gry launcher można zminimalizować albo zostawić otwarty
+
 ## 0.14.5 – 27.12.2026
 - Wybór peleryny nie powiększa już kafelków: zniknął napis „obecna”, wybraną pelerynę pokazuje sama ramka
 

@@ -85,7 +85,7 @@ impl Settings {
             s.extend(saved);
         }
         let mut s = Value::Object(s);
-        if !matches!(s["afterLaunch"].as_str(), Some("minimize" | "tray" | "keep")) {
+        if !matches!(s["afterLaunch"].as_str(), Some("minimize" | "keep")) {
             s["afterLaunch"] = json!("minimize");
         }
         s["minRamGB"] = jnum(num_or(&s["maxRamGB"], 2.0).min(2.0)); // jeden suwak RAM
@@ -123,7 +123,7 @@ impl Settings {
         s["width"] = jnum(w);
         s["height"] = jnum(h);
         s["fullscreen"] = json!(truthy(&s["fullscreen"]));
-        if !matches!(s["afterLaunch"].as_str(), Some("minimize" | "tray" | "keep")) {
+        if !matches!(s["afterLaunch"].as_str(), Some("minimize" | "keep")) {
             s["afterLaunch"] = json!("minimize");
         }
         // rozmiar interfejsu: 'auto' albo liczba 0.8–2
@@ -188,8 +188,7 @@ mod tests {
         assert_eq!(t["fx"]["emoji"]["a"], "🎄x");
         assert_eq!(t["fx"]["emoji"]["speed"], 4);
         assert_eq!(o["addons"], json!({ "dh": true }));
-        assert_eq!(s.set(&json!({ "afterLaunch": "tray" })).unwrap()["afterLaunch"], "tray");
-        let o = s.set(&json!({ "afterLaunch": "minimize" })).unwrap();
+        assert_eq!(s.set(&json!({ "afterLaunch": "tray" })).unwrap()["afterLaunch"], "minimize"); // zasobnik był tylko w 0.14.4–0.14.5
         assert!(s.set(&json!({ "maxRamGB": 1 })).is_err());
         assert!(s.set(&json!({ "maxRamGB": 9999 })).is_err());
         assert_eq!(s.get(), o);
