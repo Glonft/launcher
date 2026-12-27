@@ -8,6 +8,9 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.5
+- Wybór peleryny nie powiększa już kafelków: zniknął napis „obecna”, wybraną pelerynę pokazuje sama ramka
+
 ## 0.14.4 – 27.12.2026
 - Częste zmienianie peleryny lub skina nie pokazuje już błędu o wygasłej sesji: launcher rzadziej pyta Mojang, a po przekroczeniu limitu sam zapisuje zmianę po chwili
 - Usunięty napis „Zapisywanie peleryny…” pod pelerynami
