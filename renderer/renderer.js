@@ -1054,8 +1054,9 @@ let pickedSkin = null; // wybrany z zapisanych, jeszcze nie założony: { id, va
 let pickedCape;        // undefined = bez zmian, null = bez peleryny, id = peleryna
 let preview = null;
 
-const variant = () => document.querySelector('input[name=variant]:checked').value;
-function setVariant(v) { document.querySelector(`input[name=variant][value=${v}]`).checked = true; }
+let model = 'classic'; // model postaci na podglądzie: classic = szeroki, slim = smukły
+const variant = () => model;
+function setVariant(v) { model = v; }
 const currentCapeId = () => { const c = skinData && skinData.capes.find((x) => x.active); return c ? c.id : null; };
 const effectiveCapeId = () => (pickedCape === undefined ? currentCapeId() : pickedCape);
 
@@ -1074,23 +1075,17 @@ function refreshPreview() {
   preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null);
   const worn = pickedSkin ? pickedSkin.id : skinData.savedId;
   for (const t of document.querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
-  for (const t of $('capes').querySelectorAll('.cape')) t.classList.toggle('selected', (t.dataset.id || null) === (capeId || null));
 }
 
-let capeOfSkin = false; // pickedCape przyszła ze skina, a nie z kliknięcia peleryny
+/** Skin ma zapisaną pelerynę (albo jej brak) i da się ją założyć na tym koncie. */
+const hasOwnCape = (s) => typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape));
 /** Zakłada zapisanego skina razem z jego modelem i peleryną (jeśli ma ją ustawioną i jest na tym koncie). */
 function wearSkin(s) {
   $('skin-error').textContent = '';
   // w trakcie zapisywania nie wiadomo jeszcze, co będzie założone, więc wybór zawsze czeka na swoją kolej
   pickedSkin = s.id === skinData.savedId && !skinSaving ? null : s;
   setVariant(s.variant);
-  if (typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape))) {
-    pickedCape = s.cape || null;
-    capeOfSkin = true;
-  } else if (capeOfSkin) {
-    pickedCape = undefined;
-    capeOfSkin = false;
-  }
+  pickedCape = hasOwnCape(s) ? s.cape || null : undefined;
   refreshPreview();
   scheduleSkinSave();
 }
@@ -1143,13 +1138,13 @@ function refreshEdit() {
 }
 function openSkinEdit(s) {
   // noszony skin ma teraz tę pelerynę, którą widać na postaci
-  const known = typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape));
-  editing = { skin: s, texture: null, cape: known && !isWorn(s) ? s.cape : null };
+  editing = { skin: s, texture: null, cape: !hasOwnCape(s) ? null : isWorn(s) ? effectiveCapeId() || '' : s.cape };
   $('se-error').textContent = '';
   $('se-save').disabled = false;
   setEditVariant(isWorn(s) ? variant() : s.variant);
-  $('se-capes-section').classList.toggle('hidden', skinData.offline || !skinData.capes.length);
-  $('se-capes').replaceChildren(...(skinData.offline ? [] : capeTiles((id) => { editing.cape = id || ''; refreshEdit(); })));
+  $('se-capes-section').classList.toggle('hidden', !!skinData.offline);
+  $('se-capes').replaceChildren(...(skinData.capes.length ? capeTiles((id) => { editing.cape = id || ''; refreshEdit(); })
+    : [el('p', { className: 'hint', textContent: 'To konto nie ma żadnej oficjalnej peleryny.' })]));
   $('skin-edit').classList.remove('hidden');
   if (!editPreview) {
     editPreview = new SkinPreview($('se-viewer'));
@@ -1192,7 +1187,7 @@ $('se-save').onclick = async () => {
     skinData.saved = skinData.saved.filter((x) => x.id === skin.id || x.id !== s.id).map((x) => (x.id === skin.id ? s : x));
     closeSkinEdit();
     renderSaved();
-    if (worn) wearSkin(cape === null ? { ...s, cape: null } : s); else { refreshPreview(); toast('Zapisano skina'); }
+    if (worn) wearSkin(s); else { refreshPreview(); toast('Zapisano skina'); }
   } catch (e) {
     if (editing === mine) { $('se-error').textContent = cleanErr(e); $('se-save').disabled = false; }
   }
@@ -1223,17 +1218,6 @@ function capeTiles(onPick) {
   };
   return [tile(null, 'Bez peleryny'), ...skinData.capes.map((c) => tile(c.id, c.name, c.dataUrl))];
 }
-function renderCapes() {
-  const box = $('capes');
-  box.replaceChildren();
-  $('capes-section').classList.toggle('hidden', !!skinData.offline);
-  if (skinData.offline) return;
-  if (!skinData.capes.length) {
-    box.append(el('p', { className: 'hint', textContent: 'To konto nie ma żadnej oficjalnej peleryny.' }));
-    return;
-  }
-  box.append(...capeTiles((id) => { pickedCape = id; capeOfSkin = false; refreshPreview(); scheduleSkinSave(); }));
-}
 
 function applySkinData(data) {
   skinData = data;
@@ -1241,7 +1225,6 @@ function applySkinData(data) {
   if (accountsState.active && accountsState.active.name === data.name) updateHead(accountsState.active, data.dataUrl);
   setVariant(data.variant);
   renderSaved();
-  renderCapes();
   refreshPreview();
   showCommand(data.offline ? data.command : null);
 }
@@ -1271,7 +1254,6 @@ function forgetSkin(a) {
   skinData = null;
   $('skin-name').textContent = a ? a.name : '';
   for (const id of ['skin-error', 'skin-status']) $(id).textContent = '';
-  $('capes').replaceChildren();
   renderSaved();
   showCommand(null);
   if (preview) preview.show(null, false, null);
@@ -1295,7 +1277,6 @@ async function openSkin() {
   skinData = null;
   $('skin-error').textContent = '';
   $('skin-status').textContent = 'Wczytywanie…';
-  $('capes').replaceChildren();
   renderSaved();
   $('skin-name').textContent = accountsState.active ? accountsState.active.name : '';
   try {
@@ -1337,7 +1318,6 @@ $('btn-skin-pick').onclick = async () => {
     toast(known ? 'Ten skin jest już zapisany' : 'Dodano skina – kliknij go, żeby założyć');
   } catch (e) { $('skin-error').textContent = cleanErr(e); }
 };
-for (const r of document.querySelectorAll('input[name=variant]')) r.onchange = () => { refreshPreview(); scheduleSkinSave(); };
 
 /** Skin i peleryna zapisują się same chwilę po zmianie, tak jak ustawienia. */
 let skinSaveTimer = null;
@@ -1398,7 +1378,6 @@ async function saveSkin() {
     if (sameAccount()) {
       status('');
       renderSaved();
-      renderCapes();
       refreshPreview();
     }
     if (!failed && hasChanges()) scheduleSkinSave();
