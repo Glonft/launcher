@@ -12,9 +12,18 @@ on:
     branches: [main]
     paths: ['package.json']
   workflow_dispatch:
+    inputs:
+      notes:
+        description: 'Changelog nowej wersji (po jednym punkcie w linii). Puste = tylko wydaj obecną wersję.'
+        required: false
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-launcher
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -22,14 +31,32 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       exists: ${{ steps.v.outputs.exists }}
+      sha: ${{ steps.v.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
+      # Przycisk w panelu: podbija wersję i dopisuje changelog, potem budowanie idzie jak zwykle.
+      - name: Nowa wersja na życzenie
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.notes != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          if gh release view "v$(node -p "require('./package.json').version")" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then export RELEASED=true; fi
+          node scripts/bump-release.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Wersja $(node -p "require('./package.json').version") (wydanie z panelu)"
+            git push
+          fi
       - id: v
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Wydanie v$VERSION już istnieje – pomijam budowanie. Podbij wersję w package.json, żeby wydać nową."
@@ -54,6 +81,7 @@ jobs:
       MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
     steps:
       - uses: actions/checkout@v5
+        with: { ref: '${{ needs.check.outputs.sha }}' }
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -98,6 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with: { ref: '${{ needs.check.outputs.sha }}' }
       - uses: actions/download-artifact@v5
         with: { pattern: 'wydanie-*', path: out, merge-multiple: true }
       - run: SLUG=$(cat out/slug.txt) && rm out/slug.txt && node scripts/release-files.js out "$SLUG" && node scripts/release-notes.js
@@ -106,5 +135,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: v${{ needs.check.outputs.version }}
         run: |
-          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "${TAG#v}" --notes-file build/release-notes.md --draft
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "${{ needs.check.outputs.sha }}" --title "${TAG#v}" --notes-file build/release-notes.md --draft
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -40,6 +40,9 @@ Lokalne uruchomienie (Node 20+, Rust, wymagania Tauri): `npm install`, potem `np
 2. Dodaj na górze `CHANGELOG.md` sekcję `## <wersja> – DD.MM.RRRR` (bez niej build nie ruszy).
 3. Podbij `version` w `package.json` i zrób push na `main`.
 
+Drugi sposób: przycisk w panelu uruchamia ten sam workflow z polem `notes`. GitHub sam podbija wersję,
+dopisuje changelog i commituje (`scripts/bump-release.js`), więc przed pracą zrób `git pull`.
+
 Push ze zmianą `package.json` buduje wydanie, a **zainstalowane launchery graczy same się na nie zaktualizują**.
 Po pushu sprawdź w Actions, czy build się udał.
 
