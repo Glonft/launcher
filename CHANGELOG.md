@@ -8,7 +8,7 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
-## 0.14.5
+## 0.14.5 – 27.12.2026
 - Wybór peleryny nie powiększa już kafelków: zniknął napis „obecna”, wybraną pelerynę pokazuje sama ramka
 
 ## 0.14.4 – 27.12.2026
