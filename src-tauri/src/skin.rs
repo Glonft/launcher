@@ -6,6 +6,10 @@ use reqwest::multipart::{Form, Part};
 use serde_json::{json, Value};
 
 const API: &str = "https://api.minecraftservices.com/minecraft/profile";
+/// Mojang odrzucił token (tylko wtedy ma sens zalogowanie się od nowa).
+pub const EXPIRED: &str = "Sesja wygasła – usuń konto i dodaj je ponownie.";
+/// Limit zapytań Mojang (HTTP 429): konto jest w porządku, trzeba tylko odczekać. Rozpoznaje go też renderer.js.
+pub const TOO_MANY: &str = "Za dużo zmian naraz – odczekaj chwilę i spróbuj ponownie.";
 
 /// Sprawdza, czy plik to PNG 64×64 lub 64×32.
 pub fn validate(b: &[u8]) -> Res<(u32, u32)> {
@@ -31,8 +35,8 @@ async fn send(rq: reqwest::RequestBuilder, token: &str, what: &str) -> Res<reqwe
     let code = r.status().as_u16();
     let j: Value = r.json().await.unwrap_or(Value::Null);
     Err(match code {
-        401 => "Sesja wygasła – usuń konto i dodaj je ponownie.".into(),
-        429 => "Za dużo zmian naraz – odczekaj chwilę i spróbuj ponownie.".into(),
+        401 => EXPIRED.into(),
+        429 => TOO_MANY.into(),
         404 => "To konto nie ma Minecrafta (brak profilu).".into(),
         _ => {
             let m = ["errorMessage", "error", "developerMessage"].iter().find_map(|k| j[k].as_str().filter(|s| !s.is_empty()));
@@ -70,6 +74,16 @@ pub async fn full_state(token: &str) -> Res<Value> {
     let (skin, urls) = tokio::join!(get(text(&p["skin"]["url"])), futures_util::future::join_all(capes.iter().map(|c| get(text(&c["url"])))));
     let capes: Vec<Value> = capes.iter().zip(urls).filter_map(|(c, u)| Some(json!({ "id": c["id"], "name": c["name"], "active": c["active"], "dataUrl": u? }))).collect();
     Ok(json!({ "name": p["name"], "offline": false, "variant": p["skin"]["variant"].as_str().unwrap_or("classic"), "dataUrl": skin, "capes": capes, "command": null }))
+}
+
+/// Znany stan po udanej zmianie peleryny – bez kolejnego pytania Mojang (limit zapytań).
+pub fn with_cape(mut st: Value, id: Option<&str>) -> Value {
+    if let Some(capes) = st["capes"].as_array_mut() {
+        for c in capes {
+            c["active"] = json!(id.is_some() && c["id"].as_str() == id);
+        }
+    }
+    st
 }
 
 fn png_part(b: Vec<u8>) -> Res<Part> {
@@ -118,4 +132,16 @@ pub async fn mineskin(b: Vec<u8>, v: &str, label: &str) -> Res<String> {
 /// Komenda SkinRestorera (cudzysłów wymagany przy adresach).
 pub fn command(v: &str, url: &str) -> String {
     format!("/skin set web {} \"{url}\"", variant(v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stan_po_zmianie_peleryny() {
+        let st = json!({ "name": "A", "capes": [{ "id": "a", "active": true }, { "id": "b", "active": false }] });
+        let b = with_cape(st, Some("b"));
+        assert_eq!(b["capes"], json!([{ "id": "a", "active": false }, { "id": "b", "active": true }]));
+        assert_eq!(with_cape(b, None)["capes"], json!([{ "id": "a", "active": false }, { "id": "b", "active": false }]));
+    }
 }

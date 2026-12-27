@@ -1066,6 +1066,8 @@ function forgetSkin(a) {
   skinOwner = a ? a.id : null;
   ++skinSeq;
   clearTimeout(skinSaveTimer);
+  skinWait = 0;
+  skinThrottled = 0;
   pickedSkin = null;
   pickedCape = undefined;
   skinData = null;
@@ -1135,7 +1137,9 @@ for (const r of document.querySelectorAll('input[name=variant]')) r.onchange = (
 /** Skin i peleryna zapisują się same chwilę po zmianie, tak jak ustawienia. */
 let skinSaveTimer = null;
 let skinSaving = false;
-function scheduleSkinSave() { clearTimeout(skinSaveTimer); skinSaveTimer = setTimeout(saveSkin, 600); }
+let skinWait = 0;      // do kiedy czekamy po przekroczeniu limitu Mojang
+let skinThrottled = 0; // ile razy z rzędu Mojang odrzucił zapis przez limit
+function scheduleSkinSave() { clearTimeout(skinSaveTimer); skinSaveTimer = setTimeout(saveSkin, Math.max(600, skinWait - Date.now())); }
 async function saveSkin() {
   if (skinSaving || !hasChanges()) return; // zmiany z czasu zapisywania zapiszą się zaraz po nim
   skinSaving = true;
@@ -1151,7 +1155,7 @@ async function saveSkin() {
   let failed = false;
   try {
     if (skinChanged) {
-      status(skinData.offline ? 'Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund' : 'Zapisywanie skina…');
+      if (skinData.offline) status('Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund');
       const d = await L.setSkin(file ? file.path : null, model); // zmiana samego modelu wysyła ponownie obecnego skina
       if (!sameAccount()) return;
       skinData = { ...d, variant: model };
@@ -1159,16 +1163,23 @@ async function saveSkin() {
       updateHead(accountsState.active, skinData.dataUrl);
     }
     if (capeChanged) {
-      status('Zapisywanie peleryny…');
       const d = await L.setCape(cape);
       if (!sameAccount()) return;
       skinData = { ...d, variant: skinData.variant, capes: d.capes.map((c) => ({ ...c, active: c.id === cape })) };
       if (pickedCape === (cape || null)) pickedCape = undefined;
     }
+    skinThrottled = 0;
     toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę' : 'Zapisano skina');
     showCommand(skinData.offline ? skinData.command : null, skinChanged);
   } catch (e) {
     if (!sameAccount()) return;
+    // limit zmian Mojang: wybór zostaje i zapisze się sam (ostatni wygrywa)
+    if (!skinData.offline && cleanErr(e).includes('Za dużo zmian naraz') && skinThrottled < 5) {
+      if (!skinThrottled) toast('Mojang ogranicza częste zmiany – zapiszę to za chwilę');
+      skinWait = Date.now() + Math.min(60, 10 * 2 ** skinThrottled++) * 1000;
+      return; // finally zaplanuje kolejną próbę
+    }
+    skinThrottled = 0;
     // nie udało się: wracamy do tego, co jest naprawdę ustawione
     failed = true;
     pickedSkin = null;

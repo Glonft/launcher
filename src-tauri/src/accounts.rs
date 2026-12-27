@@ -283,7 +283,15 @@ impl Accounts {
         let expired = |e: String| format!("Sesja konta Microsoft wygasła – usuń konto {} i dodaj je ponownie. ({e})", text(&a["name"]));
         let raw = text(&a["refresh"]);
         let tok = if truthy(&a["encrypted"]) { self.vault.decrypt(&raw).ok_or_else(|| expired("nie można odczytać zapisanego tokenu".into()))? } else { raw };
-        let s = msauth::refresh(&MsApp::from_config(), &tok).await.map_err(expired)?;
+        let s = msauth::refresh(&MsApp::from_config(), &tok).await.map_err(|e| {
+            if msauth::rejected(&e) {
+                expired(e)
+            } else if e.ends_with("HTTP 429") {
+                crate::skin::TOO_MANY.into()
+            } else {
+                format!("Nie udało się połączyć z kontem Microsoft – spróbuj ponownie za chwilę. ({e})")
+            }
+        })?;
         let (refresh, enc) = self.vault.encrypt(&s.refresh);
         self.update(|d| {
             // bez zmiany aktywnego konta

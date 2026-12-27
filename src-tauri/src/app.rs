@@ -387,23 +387,42 @@ impl App {
         if cached {
             return Ok(read_json(&cache).map(|mut v| { v["cached"] = json!(true); v }).unwrap_or(Value::Null));
         }
-        // jedno pobieranie naraz; kto czekał na trwające, dostaje jego wynik
-        let asked = Instant::now();
+        // jedno pobieranie naraz i najwyżej raz na minutę – Mojang liczy każde zapytanie do limitu
         let id = text(&acc["id"]);
         let mut last = self.skin_lock.lock().await;
-        if let Some((_, _, v)) = last.as_ref().filter(|(at, i, _)| *at > asked && *i == id) {
+        if let Some((_, _, v)) = last.as_ref().filter(|(at, i, _)| at.elapsed() < Duration::from_secs(60) && *i == id) {
             return Ok(v.clone());
         }
-        let first = async { skin::full_state(&self.accounts.minecraft_token().await?).await };
-        let st = match first.await {
-            Ok(s) => s,
-            Err(_) => {
-                self.accounts.forget_session().await; // token mógł wygasnąć po stronie Mojang
-                skin::full_state(&self.accounts.minecraft_token().await?).await?
-            }
-        };
+        let st = self.premium(|t| async move { skin::full_state(&t).await }).await?;
         let _ = write_atomic(&cache, st.to_string().as_bytes());
         *last = Some((Instant::now(), id, st.clone()));
+        Ok(st)
+    }
+    /// Zapytanie do Mojang z tokenem aktywnego konta. Od nowa logujemy się tylko, gdy token został odrzucony –
+    /// przy limicie zapytań ponowne logowanie tylko by go przedłużało.
+    async fn premium<T, F: std::future::Future<Output = Res<T>>>(&self, f: impl Fn(String) -> F) -> Res<T> {
+        match f(self.accounts.minecraft_token().await?).await {
+            Err(e) if e == skin::EXPIRED => {
+                self.accounts.forget_session().await;
+                f(self.accounts.minecraft_token().await?).await
+            }
+            r => r,
+        }
+    }
+    /// Ostatnio znany stan skina konta premium.
+    async fn known_skin(&self, acc: &Value) -> Option<Value> {
+        let id = text(&acc["id"]);
+        let last = self.skin_lock.lock().await;
+        last.as_ref().filter(|(_, i, _)| *i == id).map(|(_, _, v)| v.clone()).or_else(|| read_json(&self.skin_file(acc, true)))
+    }
+    /// Zapamiętuje stan po udanej zmianie; bez wcześniejszego stanu trzeba go pobrać.
+    async fn skin_changed(&self, acc: &Value, st: Option<Value>) -> Res<Value> {
+        let Some(st) = st else {
+            *self.skin_lock.lock().await = None;
+            return self.skin_state(false).await;
+        };
+        let _ = write_atomic(&self.skin_file(acc, true), st.to_string().as_bytes());
+        *self.skin_lock.lock().await = Some((Instant::now(), text(&acc["id"]), st.clone()));
         Ok(st)
     }
     async fn prefetch_skin(&self) {
@@ -440,17 +459,27 @@ impl App {
             self.ui.log(format!("Skin gotowy – komenda skopiowana do schowka: {command}"));
             return self.skin_state(false).await;
         }
-        let token = self.accounts.minecraft_token().await?;
+        let known = self.known_skin(&acc).await;
         let buf = match from_disk {
             Some(b) => b,
             None => { // tylko zmiana modelu – wysyłamy ponownie obecny skin
-                let p = skin::profile(&token).await?;
-                skin::texture(p["skin"]["url"].as_str().ok_or("Najpierw wybierz plik skina.")?).await?
+                match known.as_ref().and_then(|k| k["dataUrl"].as_str()?.split_once(',')) {
+                    Some((_, b)) => unb64(b)?,
+                    None => {
+                        let p = self.premium(|t| async move { skin::profile(&t).await }).await?;
+                        skin::texture(p["skin"]["url"].as_str().ok_or("Najpierw wybierz plik skina.")?).await?
+                    }
+                }
             }
         };
-        skin::upload(&token, buf, variant).await?;
+        self.premium(|t| { let b = buf.clone(); async move { skin::upload(&t, b, variant).await } }).await?;
         self.ui.log(format!("Ustawiono nowego skina ({}).", if variant == "slim" { "model smukły" } else { "model klasyczny" }));
-        self.skin_state(false).await
+        let st = known.map(|mut k| {
+            k["variant"] = json!(variant);
+            k["dataUrl"] = json!(data_url("image/png", &buf));
+            k
+        });
+        self.skin_changed(&acc, st).await
     }
 
     // ---------- aktualizacje ----------
@@ -649,9 +678,11 @@ impl App {
             }
             "skin:setCape" => {
                 let id = arg(a, 0).as_str().filter(|x| !x.is_empty());
-                skin::set_cape(&self.accounts.minecraft_token().await?, id).await?;
+                let acc = self.active()?;
+                let known = self.known_skin(&acc).await;
+                self.premium(|t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
-                self.skin_state(false).await?
+                self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?
             }
             "skin:reset" => {
                 let acc = self.active()?;
@@ -663,9 +694,9 @@ impl App {
                     st["command"] = json!("/skin clear");
                     return Ok(st);
                 }
-                skin::reset(&self.accounts.minecraft_token().await?).await?;
+                self.premium(|t| async move { skin::reset(&t).await }).await?;
                 self.ui.log("Przywrócono domyślnego skina.");
-                self.skin_state(false).await?
+                self.skin_changed(&acc, None).await?
             }
 
             "game:play" => {

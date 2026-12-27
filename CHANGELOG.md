@@ -8,6 +8,10 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.4
+- Częste zmienianie peleryny lub skina nie pokazuje już błędu o wygasłej sesji: launcher rzadziej pyta Mojang, a po przekroczeniu limitu sam zapisuje zmianę po chwili
+- Usunięty napis „Zapisywanie peleryny…” pod pelerynami
+
 ## 0.14.3 – 27.12.2026
 - Pierwsze uruchomienie: launcher od razu pokazuje wygląd serwera, bez mignięcia domyślnej nazwy i ikony
 - Główka w lewym górnym rogu pokazuje skin ustawiony w launcherze, także na koncie non-premium

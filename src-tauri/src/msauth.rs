@@ -104,6 +104,11 @@ fn xuid(token: &str) -> Option<String> {
     Some(text(&j["xuid"])).filter(|s| !s.is_empty())
 }
 
+/// Czy Microsoft odrzucił zapisany token (trzeba dodać konto od nowa)? Limit zapytań, brak sieci czy awaria to nie to.
+pub fn rejected(e: &str) -> bool {
+    e.starts_with("Microsoft: invalid_") || e.starts_with("Microsoft: interaction_required") || e.starts_with("Microsoft: consent_required")
+}
+
 pub async fn login(app: &MsApp, code: &str) -> Res<McSession> {
     exchange(app, &[("code", code), ("grant_type", "authorization_code"), ("redirect_uri", &app.redirect)]).await
 }
@@ -121,6 +126,11 @@ mod tests {
         assert!(a.code_from("https://login.live.com/oauth20_authorize.srf?client_id=x").is_none());
         assert_eq!(a.code_from("https://login.live.com/oauth20_desktop.srf?code=M.C5%2Fa&lc=1045"), Some(Ok("M.C5/a".into())));
         assert!(a.code_from("https://login.live.com/oauth20_desktop.srf?error=access_denied").unwrap().is_err());
+    }
+    #[test]
+    fn odrzucony_token() {
+        assert!(rejected("Microsoft: invalid_grant"));
+        assert!(!rejected("Microsoft: HTTP 429") && !rejected("Profil Minecrafta: HTTP 429") && !rejected("Xbox Live: HTTP 503"));
     }
     #[test]
     fn xuid_z_jwt() {
