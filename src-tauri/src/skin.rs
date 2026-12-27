@@ -140,7 +140,8 @@ pub fn command(v: &str, url: &str) -> String {
 }
 
 // ---------- zapisane skiny (wspólne dla wszystkich kont na tym komputerze) ----------
-// Jeden plik na skina: { id, variant, dataUrl, texture, at }.
+// Jeden plik na skina: { id, variant, cape, dataUrl, texture, at }.
+// cape: null = nie ustawiono (peleryna się nie zmienia), "" = bez peleryny, inaczej id peleryny.
 
 fn saved_dir() -> PathBuf {
     user_data().join("skins").join("saved")
@@ -173,7 +174,7 @@ fn add_in(dir: &Path, b: &[u8]) -> Res<Value> {
     if let Some(s) = read_json(&f) {
         return Ok(s);
     }
-    let s = json!({ "id": id, "variant": variant, "dataUrl": data_url("image/png", b), "texture": null, "at": now_ms() });
+    let s = json!({ "id": id, "variant": variant, "cape": null, "dataUrl": data_url("image/png", b), "texture": null, "at": now_ms() });
     write_atomic(&f, s.to_string().as_bytes())?;
     Ok(s)
 }
@@ -207,7 +208,53 @@ fn with_saved_in(dir: &Path, mut st: Value) -> Value {
 }
 /// Tylko to, czego potrzebuje okno.
 fn public(s: &Value) -> Value {
-    json!({ "id": s["id"], "variant": s["variant"], "dataUrl": s["dataUrl"] })
+    json!({ "id": s["id"], "variant": s["variant"], "cape": s["cape"], "dataUrl": s["dataUrl"] })
+}
+/// Zmiany z okienka edycji: { variant, cape, dataUrl? }. Nowa tekstura zastępuje starą w tym samym miejscu listy.
+fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
+    let file = saved_file(dir, id)?;
+    let mut s = read_json(&file).ok_or("Nie ma takiego skina.")?;
+    s["variant"] = json!(variant(&text(&change["variant"])));
+    s["cape"] = change["cape"].clone();
+    if let Some((_, b)) = change["dataUrl"].as_str().and_then(|u| u.split_once(',')) {
+        let b = unb64(b)?;
+        let new = inspect(&b)?.0;
+        if new != id {
+            s["id"] = json!(new);
+            s["dataUrl"] = json!(data_url("image/png", &b));
+            s["texture"] = Value::Null;
+        }
+    }
+    let target = saved_file(dir, &text(&s["id"]))?;
+    write_atomic(&target, s.to_string().as_bytes())?;
+    if target != file {
+        std::fs::remove_file(&file).map_err(es)?;
+    }
+    Ok(s)
+}
+pub fn edit_saved(id: &str, change: &Value) -> Res<Value> {
+    edit_in(&saved_dir(), id, change).map(|s| public(&s))
+}
+/// Po zmianie peleryny: skin zapisany razem z peleryną pamięta teraz tę nową.
+fn with_saved_cape_in(dir: &Path, st: Value, cape: Option<&str>) -> Value {
+    let st = with_saved_in(dir, st);
+    let Some(f) = st["savedId"].as_str().and_then(|id| saved_file(dir, id).ok()) else { return st };
+    match read_json(&f) {
+        Some(mut s) if s["cape"].is_string() && s["cape"] != cape.unwrap_or("") => {
+            s["cape"] = json!(cape.unwrap_or(""));
+            let _ = write_atomic(&f, s.to_string().as_bytes());
+            with_saved_in(dir, st)
+        }
+        _ => st,
+    }
+}
+pub fn with_saved_cape(st: Value, cape: Option<&str>) -> Value {
+    with_saved_cape_in(&saved_dir(), st, cape)
+}
+/// Plik wybrany w okienku edycji – trafi do zapisanych dopiero po „Zapisz skina”.
+pub fn read_texture(b: &[u8]) -> Res<Value> {
+    let (id, variant) = inspect(b)?;
+    Ok(json!({ "id": id, "variant": variant, "dataUrl": data_url("image/png", b) }))
 }
 pub fn with_saved(st: Value) -> Value {
     with_saved_in(&saved_dir(), st)
@@ -254,6 +301,18 @@ mod tests {
         assert_ne!(s["savedId"], a["id"]);
         let again = with_saved_in(&dir, state(&png([2, 2, 2, 255], [0; 4]), "https://t/1"));
         assert_eq!((&again["savedId"], arr(&again["saved"]).len()), (&s["savedId"], 2));
+
+        // edycja: peleryna i model, a potem nowa tekstura w tym samym miejscu listy
+        let worn = text(&s["savedId"]);
+        let e = edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": "c1" })).unwrap();
+        assert_eq!((&e["id"], &e["variant"], &e["cape"]), (&s["savedId"], &json!("slim"), &json!("c1")));
+        let st = with_saved_cape_in(&dir, state(&png([1, 1, 1, 255], [0; 4]), "https://t/1"), None);
+        assert_eq!(arr(&st["saved"]).iter().find(|x| x["id"] == *worn).unwrap()["cape"], "");
+        let new = data_url("image/png", &png([7, 7, 7, 255], [0; 4]));
+        let e = edit_in(&dir, &worn, &json!({ "variant": "classic", "cape": null, "dataUrl": new })).unwrap();
+        assert!(e["id"] != *worn && e["texture"].is_null() && e["at"] == list_in(&dir).iter().find(|x| x["id"] == e["id"]).unwrap()["at"]);
+        assert_eq!(list_in(&dir).len(), 2);
+        assert!(edit_in(&dir, &worn, &json!({})).is_err());
 
         // konto bez skina
         let none = with_saved_in(&dir, json!({ "variant": "classic", "dataUrl": null }));

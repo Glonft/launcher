@@ -657,13 +657,15 @@ impl App {
             "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,
 
             "skin:get" => skin::with_saved(self.skin_state(truthy(&arg(a, 0)["cached"])).await?),
-            "skin:pick" => {
+            "skin:pick" | "skin:pickTexture" => {
                 let Some(p) = crate::window::pick_files(win, "Wybierz plik skina (PNG 64×64)", "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
                 if std::fs::metadata(&p).map_err(es)?.len() > 1024 * 1024 {
                     return Err("Plik jest za duży (maks. 1 MB).".into());
                 }
-                skin::save(&std::fs::read(&p).map_err(es)?)?
+                let b = std::fs::read(&p).map_err(es)?;
+                if ch == "skin:pick" { skin::save(&b)? } else { skin::read_texture(&b)? }
             }
+            "skin:edit" => skin::edit_saved(&s(0), arg(a, 1))?,
             "skin:remove" => {
                 skin::remove_saved(&s(0))?;
                 Value::Null
@@ -681,7 +683,7 @@ impl App {
                 let known = self.known_skin(&acc).await;
                 self.premium(|t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
-                skin::with_saved(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?)
+                skin::with_saved_cape(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?, id)
             }
             "skin:reset" => {
                 let acc = self.active()?;

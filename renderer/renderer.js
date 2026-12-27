@@ -1074,15 +1074,23 @@ function refreshPreview() {
   preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null);
   const worn = pickedSkin ? pickedSkin.id : skinData.savedId;
   for (const t of document.querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
-  for (const t of document.querySelectorAll('.cape')) t.classList.toggle('selected', (t.dataset.id || null) === (capeId || null));
+  for (const t of $('capes').querySelectorAll('.cape')) t.classList.toggle('selected', (t.dataset.id || null) === (capeId || null));
 }
 
-/** Zakłada zapisanego skina razem z modelem, z którym był ostatnio noszony. */
+let capeOfSkin = false; // pickedCape przyszła ze skina, a nie z kliknięcia peleryny
+/** Zakłada zapisanego skina razem z jego modelem i peleryną (jeśli ma ją ustawioną i jest na tym koncie). */
 function wearSkin(s) {
   $('skin-error').textContent = '';
   // w trakcie zapisywania nie wiadomo jeszcze, co będzie założone, więc wybór zawsze czeka na swoją kolej
   pickedSkin = s.id === skinData.savedId && !skinSaving ? null : s;
-  setVariant(pickedSkin ? s.variant : skinData.variant);
+  setVariant(s.variant);
+  if (typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape))) {
+    pickedCape = s.cape || null;
+    capeOfSkin = true;
+  } else if (capeOfSkin) {
+    pickedCape = undefined;
+    capeOfSkin = false;
+  }
   refreshPreview();
   scheduleSkinSave();
 }
@@ -1106,17 +1114,90 @@ function renderSaved() {
     wear.setAttribute('aria-label', 'Załóż skina');
     wear.onclick = () => wearSkin(s);
     showSkinThumb(wear, s);
-    const del = el('button', { className: 'del', title: 'Usuń skina' }, svgIcon('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', 14));
+    const edit = el('button', { className: 'accent-btn' }, svgIcon('M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.4 2.9a2 2 0 0 1 2.8 2.8L12.5 14.4 9 15l.6-3.5z', 14), el('span', { textContent: 'Edytuj' }));
+    edit.onclick = () => openSkinEdit(s);
+    const del = el('button', { className: 'del danger-btn', title: 'Usuń skina' }, svgIcon('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', 14));
     del.setAttribute('aria-label', 'Usuń skina');
     del.onclick = () => deleteSkin(s);
     const tick = svgIcon('m6 12.5 4 4 8-9', 14);
     tick.className = 'tick';
-    const t = el('div', { className: 'saved-skin' }, wear, tick, del);
+    const t = el('div', { className: 'saved-skin' }, wear, tick, el('div', { className: 'acts' }, edit, del));
     t.dataset.id = s.id;
     return t;
   }));
   if (skinData && !saved.length) $('saved-skins').append(el('p', { className: 'hint', textContent: 'Nie masz jeszcze zapisanych skinów.' }));
 }
+
+// ---------- okienko edycji zapisanego skina ----------
+let editing = null; // { skin, texture, cape } – texture: nowy plik, cape jak w zapisanym skinie (null = nie ustawiono)
+let editPreview = null;
+const editVariant = () => document.querySelector('input[name=se-variant]:checked').value;
+function setEditVariant(v) { document.querySelector(`input[name=se-variant][value=${v}]`).checked = true; }
+const isWorn = (s) => (pickedSkin ? pickedSkin.id : skinData.savedId) === s.id;
+function refreshEdit() {
+  // peleryna nieustawiona: pokazujemy tę, z którą skin byłby teraz noszony
+  const id = skinData.offline ? null : editing.cape === null ? effectiveCapeId() : editing.cape || null;
+  const cape = id && skinData.capes.find((c) => c.id === id);
+  editPreview.show((editing.texture || editing.skin).dataUrl, editVariant() === 'slim', cape ? cape.dataUrl : null);
+  for (const t of $('se-capes').children) t.classList.toggle('selected', (t.dataset.id || null) === (id || null));
+}
+function openSkinEdit(s) {
+  // noszony skin ma teraz tę pelerynę, którą widać na postaci
+  const known = typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape));
+  editing = { skin: s, texture: null, cape: known && !isWorn(s) ? s.cape : null };
+  $('se-error').textContent = '';
+  $('se-save').disabled = false;
+  setEditVariant(isWorn(s) ? variant() : s.variant);
+  $('se-capes-section').classList.toggle('hidden', skinData.offline || !skinData.capes.length);
+  $('se-capes').replaceChildren(...(skinData.offline ? [] : capeTiles((id) => { editing.cape = id || ''; refreshEdit(); })));
+  $('skin-edit').classList.remove('hidden');
+  if (!editPreview) {
+    editPreview = new SkinPreview($('se-viewer'));
+    if (!editPreview.is3d) $('se-hint').textContent = 'Podgląd 2D (3D niedostępne)';
+  }
+  syncPreview();
+  refreshEdit();
+  $('se-texture').focus({ focusVisible: false });
+}
+function closeSkinEdit() {
+  if (!editing) return;
+  editing = null;
+  $('skin-edit').classList.add('hidden');
+  syncPreview();
+}
+for (const id of ['se-x', 'se-cancel']) $(id).onclick = closeSkinEdit;
+$('skin-edit').addEventListener('mousedown', (e) => { if (e.target === $('skin-edit')) closeSkinEdit(); });
+for (const r of document.querySelectorAll('input[name=se-variant]')) r.onchange = refreshEdit;
+$('se-texture').onclick = async () => {
+  const mine = editing;
+  $('se-error').textContent = '';
+  try {
+    const t = await L.pickTexture();
+    if (!t || editing !== mine) return;
+    editing.texture = t;
+    setEditVariant(t.variant);
+    refreshEdit();
+  } catch (e) { if (editing === mine) $('se-error').textContent = cleanErr(e); }
+};
+$('se-save').onclick = async () => {
+  const mine = editing;
+  const { skin, texture, cape } = mine;
+  $('se-save').disabled = true;
+  try {
+    const old = typeof skin.cape === 'string' ? skin.cape : null; // nietknięta peleryna zostaje, jak była
+    const s = await L.editSkin(skin.id, { variant: editVariant(), cape: cape === null ? old : cape, dataUrl: texture ? texture.dataUrl : null });
+    if (editing !== mine) return; // w międzyczasie zamknięte albo inne konto; zmiana i tak jest zapisana
+    ++skinSeq; // trwające sprawdzanie mogło jeszcze widzieć skina sprzed zmiany
+    const worn = isWorn(skin);
+    skinData.saved = skinData.saved.filter((x) => x.id === skin.id || x.id !== s.id).map((x) => (x.id === skin.id ? s : x));
+    closeSkinEdit();
+    renderSaved();
+    if (worn) wearSkin(cape === null ? { ...s, cape: null } : s); else { refreshPreview(); toast('Zapisano skina'); }
+  } catch (e) {
+    if (editing === mine) { $('se-error').textContent = cleanErr(e); $('se-save').disabled = false; }
+  }
+};
+
 /** Zwijanie listy zapisanych skinów (zapamiętywane). */
 function foldSaved(fold) {
   $('saved-toggle').setAttribute('aria-expanded', String(!fold));
@@ -1129,6 +1210,19 @@ $('saved-toggle').onclick = () => {
   foldSaved(fold);
 };
 
+/** Kafelki peleryn; klik oddaje id (null = bez peleryny). */
+function capeTiles(onPick) {
+  const tile = (id, label, dataUrl) => {
+    const t = el('div', { className: 'cape', title: label });
+    if (id) t.dataset.id = id;
+    if (dataUrl) { const c = el('canvas', { width: 10, height: 16 }); drawCapeThumb(c, dataUrl); t.append(c); }
+    else t.append(el('div', { className: 'none', textContent: '✕' }));
+    t.append(label);
+    t.onclick = () => onPick(id);
+    return t;
+  };
+  return [tile(null, 'Bez peleryny'), ...skinData.capes.map((c) => tile(c.id, c.name, c.dataUrl))];
+}
 function renderCapes() {
   const box = $('capes');
   box.replaceChildren();
@@ -1138,18 +1232,7 @@ function renderCapes() {
     box.append(el('p', { className: 'hint', textContent: 'To konto nie ma żadnej oficjalnej peleryny.' }));
     return;
   }
-  const tile = (id, label, dataUrl) => {
-    const t = el('div', { className: 'cape', title: label });
-    if (id) t.dataset.id = id;
-    if ((id || null) === currentCapeId()) t.classList.add('current');
-    if (dataUrl) { const c = el('canvas', { width: 10, height: 16 }); drawCapeThumb(c, dataUrl); t.append(c); }
-    else t.append(el('div', { className: 'none', textContent: '✕' }));
-    t.append(label);
-    t.onclick = () => { pickedCape = id || null; refreshPreview(); scheduleSkinSave(); };
-    return t;
-  };
-  box.append(tile(null, 'Bez peleryny'));
-  for (const c of skinData.capes) box.append(tile(c.id, c.name, c.dataUrl));
+  box.append(...capeTiles((id) => { pickedCape = id; capeOfSkin = false; refreshPreview(); scheduleSkinSave(); }));
 }
 
 function applySkinData(data) {
@@ -1168,12 +1251,16 @@ function ensurePreview() {
   if (!preview.is3d) $('viewer-hint').textContent = 'Podgląd 2D (3D niedostępne)';
 }
 /** Podgląd 3D działa tylko na otwartej stronie skina i w widocznym oknie. */
-function syncPreview() { if (preview) preview.setActive(page === 'skin' && !document.hidden); }
+function syncPreview() {
+  if (preview) preview.setActive(page === 'skin' && !document.hidden && !editing);
+  if (editPreview) editPreview.setActive(!!editing && !document.hidden);
+}
 document.addEventListener('visibilitychange', syncPreview);
 let skinSeq = 0;
 let skinOwner = null; // konto, którego skin jest na stronie
 /** Wylogowanie albo inne konto: nic z poprzedniego gracza nie może zostać ani zapisać się na nowym koncie. */
 function forgetSkin(a) {
+  closeSkinEdit();
   skinOwner = a ? a.id : null;
   ++skinSeq;
   clearTimeout(skinSaveTimer);
@@ -1241,10 +1328,13 @@ $('btn-skin-pick').onclick = async () => {
     const owner = skinOwner;
     const s = await L.pickSkin();
     if (!s || !skinData || skinOwner !== owner) return;
-    if (!skinData.saved.some((x) => x.id === s.id)) skinData.saved.unshift(s);
+    const known = skinData.saved.some((x) => x.id === s.id);
+    if (!known) skinData.saved.unshift(s);
+    ++skinSeq; // trwające sprawdzanie mogło jeszcze nie widzieć nowego skina
     renderSaved();
+    refreshPreview();
     foldSaved(false);
-    wearSkin(s);
+    toast(known ? 'Ten skin jest już zapisany' : 'Dodano skina – kliknij go, żeby założyć');
   } catch (e) { $('skin-error').textContent = cleanErr(e); }
 };
 for (const r of document.querySelectorAll('input[name=variant]')) r.onchange = () => { refreshPreview(); scheduleSkinSave(); };
@@ -1301,6 +1391,8 @@ async function saveSkin() {
     pickedCape = undefined;
     setVariant(skinData.variant);
     $('skin-error').textContent = cleanErr(e);
+    // nie udało się założyć noszonego skina z nową teksturą: poprzedni wraca na listę
+    if (skinData.savedId && !skinData.saved.some((s) => s.id === skinData.savedId)) L.getSkin().then((d) => { if (sameAccount() && !hasChanges()) applySkinData(d); }).catch(() => {});
   } finally {
     skinSaving = false;
     if (sameAccount()) {
@@ -2100,6 +2192,7 @@ for (const [id, close] of Object.entries(OVERLAY_CLOSE)) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (editing) { e.preventDefault(); closeSkinEdit(); return; }
   if (!$('forgot-layer').classList.contains('hidden')) { e.preventDefault(); loginView(layerBase || 'login'); return; }
   if (!$('lv-register').classList.contains('hidden') && !$('add-account').classList.contains('hidden')) { e.preventDefault(); loginView('login'); return; }
   const open = Object.keys(OVERLAY_CLOSE).map((id) => $(id)).filter((o) => o && !o.classList.contains('hidden'));
@@ -2112,7 +2205,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- strony (zamiast okien): pasek boczny przełącza zawartość obok ----------
 const PAGES = {
-  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); return openSkin(); }, leave: () => preview.setActive(false) },
+  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); return openSkin(); }, leave: () => { closeSkinEdit(); preview.setActive(false); } },
   home: { el: 'page-home' },
   players: { el: 'players-dialog', enter: () => openPlayers(), leave: () => closePlayers() },
   news: { el: 'page-news' },

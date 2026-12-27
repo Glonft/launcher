@@ -412,6 +412,45 @@
   </div>
 
   <!-- Co nowego / lista zmian -->
+  <div id="skin-edit" class="overlay ev-overlay hidden">
+    <div class="panel se-panel" role="dialog" aria-modal="true" aria-labelledby="se-title">
+      <div class="se-head">
+        <h2 id="se-title">Edycja skina</h2>
+        <button id="se-x" class="panel-x" title="Zamknij (Esc)" aria-label="Zamknij">✕</button>
+      </div>
+      <div class="se-body">
+        <div class="se-preview">
+          <div id="se-viewer" class="skin-viewer"></div>
+          <div id="se-hint" class="viewer-hint">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2.5M12 10.75v2.5M12 18.5V21M8 12H2M5 9l-3 3 3 3M16 12h6M19 9l3 3-3 3"/></svg>
+            <span>Przeciągnij, aby obrócić</span>
+          </div>
+        </div>
+        <div class="se-fields">
+          <h4>Tekstura</h4>
+          <button id="se-texture" class="se-btn">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg>
+            <span>Zmień teksturę</span>
+          </button>
+          <h4>Rodzaj rąk</h4>
+          <div class="row se-arms">
+            <label class="check"><input type="radio" name="se-variant" value="classic"> Szeroki</label>
+            <label class="check"><input type="radio" name="se-variant" value="slim"> Smukły</label>
+          </div>
+          <div id="se-capes-section">
+            <h4>Peleryna</h4>
+            <div id="se-capes" class="capes"></div>
+          </div>
+          <p id="se-error" class="error"></p>
+        </div>
+      </div>
+      <div class="se-foot">
+        <button id="se-cancel" class="ghost">Anuluj</button>
+        <button id="se-save" class="accent-btn">Zapisz skina</button>
+      </div>
+    </div>
+  </div>
+
   <div id="changes" class="overlay hidden">
     <div class="panel changes-panel">
       <h2 id="changes-title">Co nowego</h2>

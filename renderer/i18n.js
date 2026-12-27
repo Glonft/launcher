@@ -132,6 +132,8 @@
     'Wczytywanie…': 'Loading…', 'Pobieranie…': 'Downloading…', 'Usuwanie…': 'Removing…', 'Gotowe': 'Done',
     // skin
     'Skin': 'Skin', 'Peleryna': 'Cape', 'Zapisane skiny': 'Saved skins', 'Dodaj skina': 'Add skin', 'Załóż skina': 'Wear skin', 'Usuń skina': 'Delete skin',
+    'Edycja skina': 'Editing skin', 'Tekstura': 'Texture', 'Zmień teksturę': 'Replace texture', 'Rodzaj rąk': 'Arm style', 'Zapisz skina': 'Save skin',
+    'Dodano skina – kliknij go, żeby założyć': 'Skin added – click it to wear it', 'Ten skin jest już zapisany': 'This skin is already saved',
     'Nie masz jeszcze zapisanych skinów.': 'You have no saved skins yet.', 'Usunąć tego skina z zapisanych?': 'Delete this skin from your saved skins?', 'Szeroki': 'Wide', 'Smukły': 'Slim',
     'Zapisano skina': 'Skin saved', 'Zapisano pelerynę': 'Cape saved', 'Zapisano skina i pelerynę': 'Skin and cape saved',
     'Przeciągnij, aby obrócić': 'Drag to rotate',
