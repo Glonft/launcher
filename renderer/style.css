@@ -686,6 +686,10 @@ body.tiles-custom:not(.tiles-blur) .scene-card, body.tiles-custom:not(.tiles-blu
 body.tiles-blur .rail, body.tiles-blur .page-body, body.tiles-blur .play-bar, body.tiles-blur .scene-card, body.tiles-blur .nw-tile,
 body.tiles-blur .ev-card, body.tiles-blur .players-page .player-card, body.tiles-blur .card { backdrop-filter: blur(14px) !important; }
 
+/* rozmyte tło policzone raz (preBlur w renderer.js) zamiast backdrop-filter, który migał na Windows */
+body.tiles-pre .players-page .player-card { backdrop-filter: none !important; background-origin: border-box; background-repeat: no-repeat;
+  background-image: linear-gradient(var(--tile-bg), var(--tile-bg)), var(--pre-blur); background-size: 100% 100%, 100vw 100vh; background-position: 0 0, var(--pre-x, 0) var(--pre-y, 0); }
+
 /* ---------- przycisk aktualizacji w górnym pasku ---------- */
 .tb-btn.upd { position: relative; width: 30px; height: 30px; border-radius: 50%; margin: 0 2px 0 4px; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
 .tb-btn.upd:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }

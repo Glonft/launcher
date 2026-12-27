@@ -311,7 +311,7 @@ async function applyLook({ animate = false } = {}) {
     target.style.backgroundImage = css;
   };
   $('bg-dim').style.opacity = String(dim / 100);
-  if (layer.style.backgroundImage === css) { paint(layer); document.body.classList.toggle('has-bg', !!url); return; }
+  if (layer.style.backgroundImage === css) { paint(layer); document.body.classList.toggle('has-bg', !!url); preBlur(); return; }
   if (anim && url && document.body.classList.contains('has-bg')) {
     // płynne przejście tła: nowa warstwa zanika nad starą
     const next = $('bg-layer-next');
@@ -320,11 +320,70 @@ async function applyLook({ animate = false } = {}) {
     setTimeout(() => {
       if (my !== lookToken) return;
       paint(layer);
+      preBlur();
       next.classList.remove('show');
     }, 420);
-  } else paint(layer);
+  } else { paint(layer); preBlur(); }
   document.body.classList.toggle('has-bg', !!url);
 }
+
+// ---------- rozmyte tło kafelków graczy ----------
+// backdrop-filter na wielu kafelkach migał na Windows: przy dymku paska bocznego odświeżała się tylko część kafelka
+// i rozmycie wychodziło w niej inne. Tło stoi w miejscu, więc rozmywamy je raz, a kafelki pokazują swój wycinek.
+const TILE_BLUR = 14; // tyle samo co backdrop-filter w body.tiles-blur
+let preBlurToken = 0;
+function preBlurOff() {
+  document.body.classList.remove('tiles-pre');
+  document.documentElement.style.removeProperty('--pre-blur');
+}
+async function preBlur() {
+  const my = ++preBlurToken;
+  const src = ($('bg-layer').style.backgroundImage.match(/^url\("(.*)"\)$/) || [])[1];
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d');
+  // latające emoji ruszają się za kafelkami, a WebKit (Linux) nie rozmywa w canvas – tam zostaje backdrop-filter
+  if (!src || !document.body.classList.contains('tiles-blur') || $('fx-emoji').childElementCount || !('filter' in x)) { preBlurOff(); return; }
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    if (my !== preBlurToken) return;
+    const W = window.innerWidth, H = window.innerHeight, k = 0.5;
+    c.width = Math.ceil(W * k); c.height = Math.ceil(H * k);
+    x.scale(c.width / W, c.height / H);
+    // jak #bg-layer: 30 px poza oknem, „cover”
+    const z = Math.max((W + 60) / img.naturalWidth, (H + 60) / img.naturalHeight);
+    const w = img.naturalWidth * z, h = img.naturalHeight * z;
+    x.filter = `blur(${Math.hypot(TILE_BLUR, parseFloat(($('bg-layer').style.filter.match(/[\d.]+/) || [0])[0])) * k}px)`;
+    x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    x.filter = 'none';
+    x.fillStyle = `rgba(0, 0, 0, ${Number($('bg-dim').style.opacity) || 0})`;
+    x.fillRect(0, 0, W, H);
+    const vig = Number($('bg-vignette').style.opacity) || 0;
+    if (vig) {
+      x.translate(W / 2, H / 2); x.scale(W / Math.SQRT2, H / Math.SQRT2);
+      const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0.45, 'rgba(0, 0, 0, 0)'); g.addColorStop(1, `rgba(0, 0, 0, ${0.85 * vig})`);
+      x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
+    }
+    document.documentElement.style.setProperty('--pre-blur', `url("${c.toDataURL('image/jpeg', 0.92)}")`);
+    document.body.classList.add('tiles-pre');
+    placePreBlur();
+  } catch { if (my === preBlurToken) preBlurOff(); }
+}
+/** Każdy kafelek dostaje wycinek tła spod siebie (miejsce liczone względem strony, więc animacja zmiany strony nie przeszkadza). */
+function placePreBlur() {
+  if (!document.body.classList.contains('tiles-pre')) return;
+  const at = $('pages').getBoundingClientRect();
+  const scroll = $('players-full').parentElement.scrollTop;
+  // offset* zamiast getBoundingClientRect kafelka: bez przesunięcia z animacji wjazdu
+  const pos = [...$('players-full').querySelectorAll('.player-card')].map((c) => [c, -(at.left + c.offsetLeft), -(at.top + c.offsetTop - scroll)]);
+  for (const [c, l, t] of pos) { c.style.setProperty('--pre-x', `${l}px`); c.style.setProperty('--pre-y', `${t}px`); }
+}
+let preBlurTimer = null;
+window.addEventListener('resize', () => { placePreBlur(); clearTimeout(preBlurTimer); preBlurTimer = setTimeout(preBlur, 150); });
+document.querySelector('.players-page').addEventListener('scroll', placePreBlur, { passive: true });
+new ResizeObserver(placePreBlur).observe($('pages')); // pasek z ogłoszeniem przesuwa stronę
 
 async function saveTheme(patch) {
   try {
@@ -1424,6 +1483,7 @@ async function loadPlayers() {
       const hidden = p.online - p.names.length;
       if (hidden > 0) cards.push(el('div', { className: 'player-card more', textContent: `i ${hidden} ${hidden === 1 ? 'inny' : 'innych'}` }));
       box.replaceChildren(...cards);
+      placePreBlur();
     }
     $('players-note').textContent = '';
   } catch (e) {
