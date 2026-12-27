@@ -1210,18 +1210,19 @@ function foldSaved(fold) {
 }
 
 // ---------- przeciąganie zapisanych skinów ----------
-// Kafelek idzie za kursorem, a pozostałe płynnie robią mu miejsce. Zwykłe kliknięcie nadal zakłada skina.
-let skinDrag = null; // { tile, id, x, y, dx, dy, on, render } – on: kursor ruszył się na tyle, że to już przeciąganie
-const SKIN_MOVE = { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' };
+// Za kursorem idzie półprzezroczysta kopia kafelka, a on sam, przygaszony, pokazuje, gdzie wyląduje.
+// Pozostałe płynnie robią mu miejsce. Zwykłe kliknięcie nadal zakłada skina.
+let skinDrag = null; // { tile, id, x, y, dx, dy, ghost, render } – ghost: kopia pod kursorem, powstaje, gdy kursor się ruszy
+const SKIN_MOVE = { duration: 250, easing: 'cubic-bezier(.2, 0, .2, 1)' };
 const savedTiles = () => [...$('saved-skins').querySelectorAll('.saved-skin')];
-/** Przestawia kafelki funkcją `move`, a każdy poza przeciąganym płynnie dojeżdża na nowe miejsce. */
+/** Przestawia kafelki funkcją `move`, a każdy płynnie dojeżdża na nowe miejsce. */
 function shiftTiles(move) {
-  const tiles = savedTiles().filter((t) => t !== skinDrag.tile);
+  const tiles = savedTiles();
   const from = tiles.map((t) => t.getBoundingClientRect());
   move();
   if (!animOn) return;
   tiles.forEach((t, i) => {
-    for (const a of t.getAnimations()) a.cancel();
+    for (const a of t.getAnimations()) if (!(a instanceof CSSTransition)) a.cancel();
     const to = t.getBoundingClientRect();
     const [x, y] = [from[i].left - to.left, from[i].top - to.top];
     if (x || y) t.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], SKIN_MOVE);
@@ -1238,21 +1239,25 @@ function followPointer() {
     const after = d.tile.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
     shiftTiles(() => (after ? over.after(d.tile) : over.before(d.tile)));
   }
-  d.tile.style.transform = `translate(${px - d.dx - d.tile.offsetLeft}px, ${py - d.dy - d.tile.offsetTop}px) scale(1.04)`;
+  d.ghost.style.transform = `translate(${d.x - d.dx}px, ${d.y - d.dy}px)`;
 }
 $('saved-skins').addEventListener('dragstart', (e) => e.preventDefault());
 $('saved-skins').addEventListener('pointerdown', (e) => {
   const tile = e.target.closest('.saved-skin');
   if (!tile || e.button !== 0 || skinDrag || e.target.closest('.acts button')) return;
   const r = tile.getBoundingClientRect();
-  skinDrag = { tile, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false, render: false };
+  skinDrag = { tile, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, ghost: null, render: false };
 });
 window.addEventListener('pointermove', (e) => {
   const d = skinDrag;
   if (!d || e.pointerId !== d.id) return;
-  if (!d.on) {
+  if (!d.ghost) {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
-    d.on = true;
+    d.ghost = d.tile.cloneNode(true);
+    d.ghost.classList.add('skin-copy');
+    d.ghost.style.width = `${d.tile.offsetWidth}px`;
+    d.ghost.style.height = `${d.tile.offsetHeight}px`;
+    document.body.append(d.ghost);
     $('saved-skins').setPointerCapture(d.id); // kursor może wyjść poza listę, a klik nie trafi już w kafelek
     $('saved-skins').classList.add('dragging');
     d.tile.classList.add('drag');
@@ -1260,18 +1265,15 @@ window.addEventListener('pointermove', (e) => {
   [d.x, d.y] = [e.clientX, e.clientY];
   followPointer();
 });
-document.addEventListener('scroll', () => { if (skinDrag && skinDrag.on) followPointer(); }, true);
+document.addEventListener('scroll', () => { if (skinDrag && skinDrag.ghost) followPointer(); }, true);
 function dropSkin(e) {
   const d = skinDrag;
   if (!d || (e && e.pointerId !== d.id)) return;
   skinDrag = null;
-  if (d.on) {
-    const { tile } = d;
-    const at = tile.style.transform;
-    tile.style.transform = '';
+  if (d.ghost) {
+    d.ghost.remove();
+    d.tile.classList.remove('drag');
     $('saved-skins').classList.remove('dragging');
-    const done = () => tile.classList.remove('drag');
-    if (animOn) tile.animate([{ transform: at }, { transform: 'none' }], SKIN_MOVE).finished.then(done, done); else done();
     const ids = savedTiles().map((t) => t.dataset.id);
     if (skinData && ids.join() !== skinData.saved.map((s) => s.id).join()) {
       ++skinSeq; // trwające sprawdzanie zna jeszcze starą kolejność
