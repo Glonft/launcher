@@ -8,6 +8,12 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.15.2 – 28.12.2026
+- Zapisane skiny można przeciągać i ustawiać w dowolnej kolejności
+- Lista zapisanych skinów płynnie się wysuwa i chowa
+- Cieńsza ramka wybranego skina
+- Poprawiony kursor i klikanie na dole kafelka ze skinem
+
 ## 0.15.1 – 28.12.2026
 - Każdy zapisany skin ma własną pelerynę: ustawienie jej na jednym nie zmienia już pozostałych
 - Galeria skinów: na miniaturach widać więcej postaci i kawałek peleryny
