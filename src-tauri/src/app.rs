@@ -433,18 +433,14 @@ impl App {
             }
         }
     }
-    async fn set_skin(&self, file: Option<&str>, variant: &str) -> Res<Value> {
+    /// Zakłada zapisanego skina (`id`) albo – bez `id` – zmienia sam model obecnego.
+    async fn set_skin(&self, id: Option<&str>, variant: &str) -> Res<Value> {
         let acc = self.active()?;
         let variant = skin::variant(variant);
-        let from_disk = file.map(|f| {
-            if std::fs::metadata(f).map_err(es)?.len() > 1024 * 1024 {
-                return Err("Plik jest za duży (maks. 1 MB).".to_string());
-            }
-            std::fs::read(f).map_err(es)
-        }).transpose()?;
+        let picked = id.map(skin::saved_png).transpose()?;
         if acc["type"] != "microsoft" {
             let f = self.skin_file(&acc, false);
-            let buf = match from_disk {
+            let buf = match picked {
                 Some(b) => b,
                 None => { // tylko zmiana modelu
                     let prev = read_json(&f).unwrap_or(Value::Null);
@@ -460,7 +456,7 @@ impl App {
             return self.skin_state(false).await;
         }
         let known = self.known_skin(&acc).await;
-        let buf = match from_disk {
+        let buf = match picked {
             Some(b) => b,
             None => { // tylko zmiana modelu – wysyłamy ponownie obecny skin
                 match known.as_ref().and_then(|k| k["dataUrl"].as_str()?.split_once(',')) {
@@ -472,11 +468,12 @@ impl App {
                 }
             }
         };
-        self.premium(|t| { let b = buf.clone(); async move { skin::upload(&t, b, variant).await } }).await?;
+        let texture = self.premium(|t| { let b = buf.clone(); async move { skin::upload(&t, b, variant).await } }).await?;
         self.ui.log(format!("Ustawiono nowego skina ({}).", if variant == "slim" { "model smukły" } else { "model klasyczny" }));
         let st = known.map(|mut k| {
             k["variant"] = json!(variant);
             k["dataUrl"] = json!(data_url("image/png", &buf));
+            k["texture"] = texture;
             k
         });
         self.skin_changed(&acc, st).await
@@ -659,17 +656,19 @@ impl App {
             "accounts:myEmail" => self.accounts.my_email().await?,
             "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,
 
-            "skin:get" => self.skin_state(truthy(&arg(a, 0)["cached"])).await?,
+            "skin:get" => skin::with_saved(self.skin_state(truthy(&arg(a, 0)["cached"])).await?),
             "skin:pick" => {
                 let Some(p) = crate::window::pick_files(win, "Wybierz plik skina (PNG 64×64)", "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
                 if std::fs::metadata(&p).map_err(es)?.len() > 1024 * 1024 {
                     return Err("Plik jest za duży (maks. 1 MB).".into());
                 }
-                let b = std::fs::read(&p).map_err(es)?;
-                let (w, h) = skin::validate(&b)?;
-                json!({ "path": p.to_string_lossy(), "width": w, "height": h, "dataUrl": data_url("image/png", &b) })
+                skin::save(&std::fs::read(&p).map_err(es)?)?
             }
-            "skin:set" => self.set_skin(arg(a, 0).as_str(), &s(1)).await?,
+            "skin:remove" => {
+                skin::remove_saved(&s(0))?;
+                Value::Null
+            }
+            "skin:set" => skin::with_saved(self.set_skin(arg(a, 0).as_str(), &s(1)).await?),
             "skin:copyCommand" => {
                 let st = self.skin_state(false).await?;
                 let c = st["command"].as_str().ok_or("Najpierw ustaw skina.")?;
@@ -682,7 +681,7 @@ impl App {
                 let known = self.known_skin(&acc).await;
                 self.premium(|t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
-                self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?
+                skin::with_saved(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?)
             }
             "skin:reset" => {
                 let acc = self.active()?;

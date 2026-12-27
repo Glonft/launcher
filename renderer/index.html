@@ -179,10 +179,17 @@
               </div>
             </div>
             <div class="skin-controls">
-              <h3>Skin</h3>
-              <div class="row">
-                <button id="btn-skin-pick">Wybierz plik PNG…</button>
+              <div class="saved-head">
+                <button id="saved-toggle" class="saved-toggle" aria-expanded="true" aria-controls="saved-skins">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 15 7-7 7 7"/></svg>
+                  <span>Zapisane skiny</span>
+                </button>
+                <button id="btn-skin-pick" class="accent-btn add-skin" disabled>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>Dodaj skina</span>
+                </button>
               </div>
+              <div id="saved-skins" class="saved-skins"></div>
               <div class="row">
                 <label class="check"><input type="radio" name="variant" value="classic" checked> Szeroki</label>
                 <label class="check"><input type="radio" name="variant" value="slim"> Smukły</label>

@@ -131,7 +131,8 @@
     'Tylko klient': 'Client only', 'Aktualizacja': 'Update', 'Aktualne': 'Up to date', 'Sprawdzam…': 'Checking…', 'Szukam…': 'Searching…',
     'Wczytywanie…': 'Loading…', 'Pobieranie…': 'Downloading…', 'Usuwanie…': 'Removing…', 'Gotowe': 'Done',
     // skin
-    'Skin': 'Skin', 'Peleryna': 'Cape', 'Wybierz plik PNG…': 'Choose PNG file…', 'Szeroki': 'Wide', 'Smukły': 'Slim',
+    'Skin': 'Skin', 'Peleryna': 'Cape', 'Zapisane skiny': 'Saved skins', 'Dodaj skina': 'Add skin', 'Załóż skina': 'Wear skin', 'Usuń skina': 'Delete skin',
+    'Nie masz jeszcze zapisanych skinów.': 'You have no saved skins yet.', 'Usunąć tego skina z zapisanych?': 'Delete this skin from your saved skins?', 'Szeroki': 'Wide', 'Smukły': 'Slim',
     'Zapisano skina': 'Skin saved', 'Zapisano pelerynę': 'Cape saved', 'Zapisano skina i pelerynę': 'Skin and cape saved',
     'Przeciągnij, aby obrócić': 'Drag to rotate',
     'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',

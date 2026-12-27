@@ -247,5 +247,58 @@ class SkinPreview {
   }
 }
 
+// ---------- miniatury zapisanych skinów ----------
+// Wszystkie rysuje jeden ukryty podgląd 3D, który znika, gdy nie ma już nic do narysowania.
+const thumbs = new Map(); // id skina i model → obrazek (Promise)
+let thumbViewer = null;
+let thumbQueue = Promise.resolve();
+let thumbIdle = null;
+
+async function renderThumb(dataUrl, slim) {
+  clearTimeout(thumbIdle);
+  if (!thumbViewer) {
+    thumbViewer = new window.skinview3d.SkinViewer({ canvas: document.createElement('canvas'), width: 267, height: 345, renderPaused: true });
+    thumbViewer.fov = 30;
+    thumbViewer.zoom = 1.35;
+    thumbViewer.globalLight.intensity = 3;
+    thumbViewer.cameraLight.intensity = 0.6;
+    thumbViewer.playerWrapper.rotation.y = 0.42;
+    thumbViewer.playerWrapper.position.y = -5.5; // głowa i tułów, nogi ucięte
+    thumbViewer.playerObject.skin.rightArm.rotation.z = -0.06;
+    thumbViewer.playerObject.skin.leftArm.rotation.z = 0.06;
+  }
+  try {
+    await thumbViewer.loadSkin(dataUrl, { model: slim ? 'slim' : 'default' });
+    thumbViewer.render();
+    return thumbViewer.canvas.toDataURL('image/png'); // od razu po narysowaniu, później WebGL czyści obraz
+  } finally {
+    thumbIdle = setTimeout(() => { thumbViewer.dispose(); thumbViewer = null; }, 3000);
+  }
+}
+
+/** Wstawia do `box` miniaturę skina; bez WebGL rysuje go płasko, od przodu. */
+async function showSkinThumb(box, { id, dataUrl, variant }) {
+  const slim = variant === 'slim';
+  const key = `${id}:${variant}`;
+  if (!thumbs.has(key)) {
+    const p = thumbQueue.then(() => renderThumb(dataUrl, slim));
+    thumbQueue = p.catch(() => {});
+    thumbs.set(key, p);
+  }
+  try {
+    const img = new Image();
+    img.alt = '';
+    img.src = await thumbs.get(key);
+    box.replaceChildren(img);
+  } catch {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 32;
+    drawSkin2D(c, dataUrl, slim);
+    box.replaceChildren(c);
+  }
+}
+
 window.SkinPreview = SkinPreview;
+window.showSkinThumb = showSkinThumb;
 window.drawCapeThumb = drawCapeThumb;
