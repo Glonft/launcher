@@ -8,6 +8,12 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.15.0 – 27.12.2026
+- Zapisane skiny: galeria z miniaturami na stronie skina, zmiana skina jednym kliknięciem
+- Przycisk „Dodaj skina” zamiast „Wybierz plik PNG…”; model szeroki lub smukły rozpoznaje się sam
+- Edycja zapisanego skina w osobnym okienku: tekstura, rodzaj rąk i peleryna, która zakłada się razem ze skinem
+- Usuwanie zapisanych skinów
+
 ## 0.14.7 – 27.12.2026
 - Kafelki graczy nie migają już po najechaniu na przyciski paska bocznego
 
