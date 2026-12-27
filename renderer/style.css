@@ -114,14 +114,14 @@ a.rail-btn { text-decoration: none; }
 .rail-avatar.active { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .rail-status { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%; background: var(--ok); border: 3px solid var(--card); }
 .rail-head { display: block; width: 100%; height: 100%; background: center/cover no-repeat; image-rendering: pixelated; }
-/* dymek z nazwą przycisku */
+/* dymek z nazwą przycisku; wysuwa się przez left, bo animacja transform odświeżała całe okno i rozmyte kafelki (gracze) migały */
 .rail [data-tip]::after {
-  content: attr(data-tip); position: absolute; left: calc(100% + 14px); top: 50%; transform: translate(-6px, -50%); opacity: 0; pointer-events: none;
+  content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none;
   white-space: nowrap; padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--text);
   background: var(--card); border: 1px solid var(--border-strong); box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
-  transition: opacity .15s, transform .15s; z-index: 50;
+  transition: opacity .15s, left .15s; z-index: 50;
 }
-.rail [data-tip]:hover::after { opacity: 1; transform: translate(0, -50%); }
+.rail [data-tip]:hover::after { opacity: 1; left: calc(100% + 14px); }
 
 .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
