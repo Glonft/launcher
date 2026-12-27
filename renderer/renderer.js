@@ -1108,7 +1108,9 @@ function renderSaved() {
     const wear = el('button', { className: 'wear', title: 'Załóż skina' });
     wear.setAttribute('aria-label', 'Załóż skina');
     wear.onclick = () => wearSkin(s);
-    showSkinThumb(wear, s);
+    // peleryna, z którą skin byłby noszony (tak samo jak w okienku edycji)
+    const cape = hasOwnCape(s) && !isWorn(s) ? s.cape : effectiveCapeId();
+    showSkinThumb(wear, s, (cape && skinData.capes.find((c) => c.id === cape)) || null);
     const edit = el('button', { className: 'accent-btn' }, svgIcon('M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.4 2.9a2 2 0 0 1 2.8 2.8L12.5 14.4 9 15l.6-3.5z', 14), el('span', { textContent: 'Edytuj' }));
     edit.onclick = () => openSkinEdit(s);
     const del = el('button', { className: 'del danger-btn', title: 'Usuń skina' }, svgIcon('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', 14));

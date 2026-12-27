@@ -254,21 +254,23 @@ let thumbViewer = null;
 let thumbQueue = Promise.resolve();
 let thumbIdle = null;
 
-async function renderThumb(dataUrl, slim) {
+async function renderThumb(dataUrl, slim, cape) {
   clearTimeout(thumbIdle);
   if (!thumbViewer) {
     thumbViewer = new window.skinview3d.SkinViewer({ canvas: document.createElement('canvas'), width: 267, height: 345, renderPaused: true });
     thumbViewer.fov = 30;
-    thumbViewer.zoom = 1.35;
+    thumbViewer.zoom = 1.12;
     thumbViewer.globalLight.intensity = 3;
     thumbViewer.cameraLight.intensity = 0.6;
-    thumbViewer.playerWrapper.rotation.y = 0.42;
-    thumbViewer.playerWrapper.position.y = -5.5; // głowa i tułów, nogi ucięte
+    thumbViewer.playerWrapper.rotation.y = 0.55;
+    thumbViewer.playerWrapper.position.y = -3.6; // od głowy do kolan
     thumbViewer.playerObject.skin.rightArm.rotation.z = -0.06;
     thumbViewer.playerObject.skin.leftArm.rotation.z = 0.06;
+    thumbViewer.playerObject.cape.rotation.x = 0.36; // odchylona, żeby jej róg wystawał zza ręki
   }
   try {
     await thumbViewer.loadSkin(dataUrl, { model: slim ? 'slim' : 'default' });
+    await thumbViewer.loadCape(cape ? cape.dataUrl : null);
     thumbViewer.render();
     return thumbViewer.canvas.toDataURL('image/png'); // od razu po narysowaniu, później WebGL czyści obraz
   } finally {
@@ -276,12 +278,12 @@ async function renderThumb(dataUrl, slim) {
   }
 }
 
-/** Wstawia do `box` miniaturę skina; bez WebGL rysuje go płasko, od przodu. */
-async function showSkinThumb(box, { id, dataUrl, variant }) {
+/** Wstawia do `box` miniaturę skina z peleryną ({ id, dataUrl } albo null); bez WebGL rysuje go płasko, od przodu. */
+async function showSkinThumb(box, { id, dataUrl, variant }, cape) {
   const slim = variant === 'slim';
-  const key = `${id}:${variant}`;
+  const key = `${id}:${variant}:${cape ? cape.id : ''}`;
   if (!thumbs.has(key)) {
-    const p = thumbQueue.then(() => renderThumb(dataUrl, slim));
+    const p = thumbQueue.then(() => renderThumb(dataUrl, slim, cape));
     thumbQueue = p.catch(() => {});
     thumbs.set(key, p);
   }
