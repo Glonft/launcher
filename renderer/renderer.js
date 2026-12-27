@@ -15,6 +15,7 @@ const headUrl = (name, size = 36) => `https://mc-heads.net/avatar/${encodeURICom
 
 // Główki kont z tego komputera: wycinane ze skina ustawionego w launcherze (mc-heads zna tylko skiny premium).
 const HEADS_KEY = 'melina.heads';
+let steveFresh = false;
 let heads = {};
 try { heads = JSON.parse(localStorage.getItem(HEADS_KEY)) || {}; } catch { /* zostaje puste */ }
 const headKey = (a) => `${a.type === 'microsoft' ? 'ms' : 'np'}:${a.name}`;
@@ -46,7 +47,7 @@ async function updateHead(a, dataUrl) {
   if (!a) return;
   try {
     if (dataUrl) heads[headKey(a)] = await cutHead(dataUrl); else delete heads[headKey(a)];
-    if (!heads.steve) heads.steve = await cutHead('steve.png');
+    if (!steveFresh) { heads.steve = await cutHead('steve.png'); steveFresh = true; } // raz na uruchomienie, bo plik mógł się zmienić w nowej wersji
     localStorage.setItem(HEADS_KEY, JSON.stringify(heads));
   } catch { /* zostaje poprzednia główka */ }
   paintHeads();
