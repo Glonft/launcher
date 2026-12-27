@@ -829,11 +829,14 @@ $('btn-bar-repair').onclick = () => $('btn-repair').click();
 function renderAccounts(state) {
   accountsState = state;
   const a = state.active;
+  const changed = skinOwner !== (a ? a.id : null);
+  if (changed) forgetSkin(a);
   updatePlayButton();
   showRemembered(state.remembered);
   if (!a) { openAddAccount(true); return; }
   closeAddAccount();
   paintHeads();
+  if (changed && page === 'skin') openSkin(); // logowanie na otwartej stronie skina
   // skin non-premium jest na dysku, więc główka jest dobra od razu; premium odświeży się razem ze skinem
   if (a.type !== 'microsoft') L.getSkin({ cached: true }).then((d) => { if (d && accountsState.active && accountsState.active.id === a.id) updateHead(a, d.dataUrl); }).catch(() => {});
   if (page === 'settings') loadAccountEmail(); // zmiana konta przy otwartych ustawieniach
@@ -1056,6 +1059,21 @@ function ensurePreview() {
 function syncPreview() { if (preview) preview.setActive(page === 'skin' && !document.hidden); }
 document.addEventListener('visibilitychange', syncPreview);
 let skinSeq = 0;
+let skinOwner = null; // konto, którego skin jest na stronie
+/** Wylogowanie albo inne konto: nic z poprzedniego gracza nie może zostać ani zapisać się na nowym koncie. */
+function forgetSkin(a) {
+  skinOwner = a ? a.id : null;
+  ++skinSeq;
+  clearTimeout(skinSaveTimer);
+  pickedSkin = null;
+  pickedCape = undefined;
+  skinData = null;
+  $('skin-name').textContent = a ? a.name : '';
+  for (const id of ['skin-error', 'skin-status']) $(id).textContent = '';
+  $('capes').replaceChildren();
+  showCommand(null);
+  if (preview) preview.show(null, false, null);
+}
 async function openSkin() {
   ensurePreview();
   // ten sam gracz co ostatnio: zostawiamy to, co widać, i tylko po cichu sprawdzamy zmiany (nic nie przeskakuje)
@@ -1608,7 +1626,7 @@ async function init() {
   idle(() => {
     try { ensurePreview(); } catch { /* spróbujemy przy otwarciu okna */ }
     // dane skina też wcześniej – pierwsze wejście w Skin od razu pokazuje gotową stronę
-    if (accountsState.active && !skinData) L.getSkin({ cached: true }).then((d) => { if (d && !skinData && page !== 'skin') applySkinData(d); }).catch(() => {});
+    if (accountsState.active && !skinData) L.getSkin({ cached: true }).then((d) => { if (d && !skinData && page !== 'skin' && accountsState.active && accountsState.active.name === d.name) applySkinData(d); }).catch(() => {});
   });
 }
 init().catch((e) => { document.body.classList.remove('booting'); addLog(`Błąd startu: ${cleanErr(e)}`); });

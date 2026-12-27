@@ -12,6 +12,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Pierwsze uruchomienie: launcher od razu pokazuje wygląd serwera, bez mignięcia domyślnej nazwy i ikony
 - Główka w lewym górnym rogu pokazuje skin ustawiony w launcherze, także na koncie non-premium
 - Konto non-premium bez własnego skina: na podglądzie stoi Steve
+- Po wylogowaniu i zalogowaniu na inne konto strona skina od razu pokazuje nick i skin nowego gracza
 
 ## 0.14.2 – 26.12.2026
 - Płynniejsze przełączanie kart, szczególnie Motywów (małe miniatury zamiast pełnych zdjęć)
