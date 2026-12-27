@@ -473,7 +473,8 @@ impl App {
         let st = known.map(|mut k| {
             k["variant"] = json!(variant);
             k["dataUrl"] = json!(data_url("image/png", &buf));
-            k["texture"] = texture;
+            // stary adres przy nowym skinie wskazywałby w galerii poprzedniego
+            k["texture"] = if id.is_some() && texture == k["texture"] { Value::Null } else { texture };
             k
         });
         self.skin_changed(&acc, st).await
@@ -656,7 +657,7 @@ impl App {
             "accounts:myEmail" => self.accounts.my_email().await?,
             "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,
 
-            "skin:get" => skin::with_saved(self.skin_state(truthy(&arg(a, 0)["cached"])).await?),
+            "skin:get" => skin::with_saved_cape(self.skin_state(truthy(&arg(a, 0)["cached"])).await?, false),
             "skin:pick" | "skin:pickTexture" => {
                 let Some(p) = crate::window::pick_files(win, "Wybierz plik skina (PNG 64×64)", "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
                 if std::fs::metadata(&p).map_err(es)?.len() > 1024 * 1024 {
@@ -683,7 +684,7 @@ impl App {
                 let known = self.known_skin(&acc).await;
                 self.premium(|t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
-                skin::with_saved_cape(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?, id)
+                skin::with_saved_cape(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?, true)
             }
             "skin:reset" => {
                 let acc = self.active()?;

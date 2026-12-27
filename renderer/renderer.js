@@ -1077,15 +1077,15 @@ function refreshPreview() {
   for (const t of document.querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
 }
 
-/** Skin ma zapisaną pelerynę (albo jej brak) i da się ją założyć na tym koncie. */
-const hasOwnCape = (s) => typeof s.cape === 'string' && (!s.cape || skinData.capes.some((c) => c.id === s.cape));
-/** Zakłada zapisanego skina razem z jego modelem i peleryną (jeśli ma ją ustawioną i jest na tym koncie). */
+/** Własna peleryna zapisanego skina; null = bez peleryny (także, gdy nie ma jej na tym koncie). */
+const skinCape = (s) => (s.cape && skinData.capes.some((c) => c.id === s.cape) ? s.cape : null);
+/** Zakłada zapisanego skina razem z jego modelem i peleryną; nic nie zostaje z poprzedniego. */
 function wearSkin(s) {
   $('skin-error').textContent = '';
   // w trakcie zapisywania nie wiadomo jeszcze, co będzie założone, więc wybór zawsze czeka na swoją kolej
   pickedSkin = s.id === skinData.savedId && !skinSaving ? null : s;
   setVariant(s.variant);
-  pickedCape = hasOwnCape(s) ? s.cape || null : undefined;
+  pickedCape = skinData.offline ? undefined : skinCape(s);
   refreshPreview();
   scheduleSkinSave();
 }
@@ -1107,9 +1107,9 @@ function renderSaved() {
   $('saved-skins').replaceChildren(...saved.map((s) => {
     const wear = el('button', { className: 'wear', title: 'Załóż skina' });
     wear.setAttribute('aria-label', 'Załóż skina');
-    wear.onclick = () => wearSkin(s);
+    wear.onclick = () => { if (!isWorn(s)) wearSkin(s); };
     // peleryna, z którą skin byłby noszony (tak samo jak w okienku edycji)
-    const cape = hasOwnCape(s) && !isWorn(s) ? s.cape : effectiveCapeId();
+    const cape = isWorn(s) ? effectiveCapeId() : skinCape(s);
     showSkinThumb(wear, s, (cape && skinData.capes.find((c) => c.id === cape)) || null);
     const edit = el('button', { className: 'accent-btn' }, svgIcon('M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.4 2.9a2 2 0 0 1 2.8 2.8L12.5 14.4 9 15l.6-3.5z', 14), el('span', { textContent: 'Edytuj' }));
     edit.onclick = () => openSkinEdit(s);
@@ -1126,26 +1126,25 @@ function renderSaved() {
 }
 
 // ---------- okienko edycji zapisanego skina ----------
-let editing = null; // { skin, texture, cape } – texture: nowy plik, cape jak w zapisanym skinie (null = nie ustawiono)
+let editing = null; // { skin, texture, cape, capeSet } – texture: nowy plik, cape: id albo null, capeSet: kliknięta w okienku
 let editPreview = null;
 const editVariant = () => document.querySelector('input[name=se-variant]:checked').value;
 function setEditVariant(v) { document.querySelector(`input[name=se-variant][value=${v}]`).checked = true; }
 const isWorn = (s) => (pickedSkin ? pickedSkin.id : skinData.savedId) === s.id;
 function refreshEdit() {
-  // peleryna nieustawiona: pokazujemy tę, z którą skin byłby teraz noszony
-  const id = skinData.offline ? null : editing.cape === null ? effectiveCapeId() : editing.cape || null;
+  const id = editing.cape;
   const cape = id && skinData.capes.find((c) => c.id === id);
   editPreview.show((editing.texture || editing.skin).dataUrl, editVariant() === 'slim', cape ? cape.dataUrl : null);
   for (const t of $('se-capes').children) t.classList.toggle('selected', (t.dataset.id || null) === (id || null));
 }
 function openSkinEdit(s) {
   // noszony skin ma teraz tę pelerynę, którą widać na postaci
-  editing = { skin: s, texture: null, cape: !hasOwnCape(s) ? null : isWorn(s) ? effectiveCapeId() || '' : s.cape };
+  editing = { skin: s, texture: null, cape: isWorn(s) ? effectiveCapeId() : skinCape(s), capeSet: false };
   $('se-error').textContent = '';
   $('se-save').disabled = false;
   setEditVariant(isWorn(s) ? variant() : s.variant);
   $('se-capes-section').classList.toggle('hidden', !!skinData.offline);
-  $('se-capes').replaceChildren(...(skinData.capes.length ? capeTiles((id) => { editing.cape = id || ''; refreshEdit(); })
+  $('se-capes').replaceChildren(...(skinData.capes.length ? capeTiles((id) => { editing.cape = id; editing.capeSet = true; refreshEdit(); })
     : [el('p', { className: 'hint', textContent: 'To konto nie ma żadnej oficjalnej peleryny.' })]));
   $('skin-edit').classList.remove('hidden');
   if (!editPreview) {
@@ -1178,11 +1177,13 @@ $('se-texture').onclick = async () => {
 };
 $('se-save').onclick = async () => {
   const mine = editing;
-  const { skin, texture, cape } = mine;
+  const { skin, texture } = mine;
   $('se-save').disabled = true;
   try {
-    const old = typeof skin.cape === 'string' ? skin.cape : null; // nietknięta peleryna zostaje, jak była
-    const s = await L.editSkin(skin.id, { variant: editVariant(), cape: cape === null ? old : cape, dataUrl: texture ? texture.dataUrl : null });
+    // nietknięta peleryna, której nie ma na tym koncie (inne konto, non-premium), zostaje zapamiętana
+    const foreign = skinData.offline || (skin.cape && !skinCape(skin));
+    const cape = foreign && !mine.capeSet ? skin.cape : mine.cape || '';
+    const s = await L.editSkin(skin.id, { variant: editVariant(), cape, dataUrl: texture ? texture.dataUrl : null });
     if (editing !== mine) return; // w międzyczasie zamknięte albo inne konto; zmiana i tak jest zapisana
     ++skinSeq; // trwające sprawdzanie mogło jeszcze widzieć skina sprzed zmiany
     const worn = isWorn(skin);

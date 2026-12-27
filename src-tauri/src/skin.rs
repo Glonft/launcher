@@ -141,7 +141,7 @@ pub fn command(v: &str, url: &str) -> String {
 
 // ---------- zapisane skiny (wspólne dla wszystkich kont na tym komputerze) ----------
 // Jeden plik na skina: { id, variant, cape, dataUrl, texture, at }.
-// cape: null = nie ustawiono (peleryna się nie zmienia), "" = bez peleryny, inaczej id peleryny.
+// cape: id peleryny, "" = bez peleryny, null = jeszcze nie ustawiono (zakłada się bez peleryny).
 
 fn saved_dir() -> PathBuf {
     user_data().join("skins").join("saved")
@@ -235,21 +235,31 @@ fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
 pub fn edit_saved(id: &str, change: &Value) -> Res<Value> {
     edit_in(&saved_dir(), id, change).map(|s| public(&s))
 }
-/// Po zmianie peleryny: skin zapisany razem z peleryną pamięta teraz tę nową.
-fn with_saved_cape_in(dir: &Path, st: Value, cape: Option<&str>) -> Value {
+/// Zapisuje przy założonym skinie jego pelerynę. `changed` = właśnie zmieniona; bez tego uzupełniamy tylko skina,
+/// który nie ma jeszcze swojej – inaczej po powrocie do niego nie byłoby wiadomo, z jaką był noszony.
+fn with_saved_cape_in(dir: &Path, st: Value, changed: bool) -> Value {
     let st = with_saved_in(dir, st);
-    let Some(f) = st["savedId"].as_str().and_then(|id| saved_file(dir, id).ok()) else { return st };
-    match read_json(&f) {
-        Some(mut s) if s["cape"].is_string() && s["cape"] != cape.unwrap_or("") => {
-            s["cape"] = json!(cape.unwrap_or(""));
-            let _ = write_atomic(&f, s.to_string().as_bytes());
-            with_saved_in(dir, st)
-        }
-        _ => st,
+    if st["offline"] == true {
+        return st; // konto non-premium nie ma peleryn
     }
+    let capes = arr(&st["capes"]);
+    let now = capes.iter().find(|c| c["active"] == true).map(|c| text(&c["id"])).unwrap_or_default();
+    let Some(f) = st["savedId"].as_str().and_then(|id| saved_file(dir, id).ok()) else { return st };
+    let Some(mut s) = read_json(&f) else { return st };
+    let write = match s["cape"].as_str() {
+        None => true,
+        // peleryna z innego konta na tym komputerze zostaje zapamiętana
+        Some(old) => changed && old != now && (old.is_empty() || capes.iter().any(|c| c["id"] == old)),
+    };
+    if !write {
+        return st;
+    }
+    s["cape"] = json!(now);
+    let _ = write_atomic(&f, s.to_string().as_bytes());
+    with_saved_in(dir, st)
 }
-pub fn with_saved_cape(st: Value, cape: Option<&str>) -> Value {
-    with_saved_cape_in(&saved_dir(), st, cape)
+pub fn with_saved_cape(st: Value, changed: bool) -> Value {
+    with_saved_cape_in(&saved_dir(), st, changed)
 }
 /// Plik wybrany w okienku edycji – trafi do zapisanych dopiero po „Zapisz skina”.
 pub fn read_texture(b: &[u8]) -> Res<Value> {
@@ -306,8 +316,22 @@ mod tests {
         let worn = text(&s["savedId"]);
         let e = edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": "c1" })).unwrap();
         assert_eq!((&e["id"], &e["variant"], &e["cape"]), (&s["savedId"], &json!("slim"), &json!("c1")));
-        let st = with_saved_cape_in(&dir, state(&png([1, 1, 1, 255], [0; 4]), "https://t/1"), None);
-        assert_eq!(arr(&st["saved"]).iter().find(|x| x["id"] == *worn).unwrap()["cape"], "");
+        let with_cape = |active: &str, changed| {
+            let mut st = state(&png([1, 1, 1, 255], [0; 4]), "https://t/1");
+            st["capes"] = json!([{ "id": "c1", "active": active == "c1" }, { "id": "c2", "active": active == "c2" }]);
+            let st = with_saved_cape_in(&dir, st, changed);
+            let cape = |id: &str| arr(&st["saved"]).iter().find(|x| x["id"] == id).unwrap()["cape"].clone();
+            (cape(&worn), cape(&text(&a["id"])))
+        };
+        // zmiana peleryny dotyczy tylko założonego skina, a samo sprawdzanie stanu jej nie nadpisuje
+        assert_eq!(with_cape("c2", false), (json!("c1"), Value::Null));
+        assert_eq!(with_cape("c2", true), (json!("c2"), Value::Null));
+        assert_eq!(with_cape("", true), (json!(""), Value::Null));
+        // skin bez swojej peleryny dostaje tę, z którą jest noszony; peleryna z innego konta zostaje
+        edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": null })).unwrap();
+        assert_eq!(with_cape("c1", false), (json!("c1"), Value::Null));
+        edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": "obca" })).unwrap();
+        assert_eq!(with_cape("", true), (json!("obca"), Value::Null));
         let new = data_url("image/png", &png([7, 7, 7, 255], [0; 4]));
         let e = edit_in(&dir, &worn, &json!({ "variant": "classic", "cape": null, "dataUrl": new })).unwrap();
         assert!(e["id"] != *worn && e["texture"].is_null() && e["at"] == list_in(&dir).iter().find(|x| x["id"] == e["id"]).unwrap()["at"]);
