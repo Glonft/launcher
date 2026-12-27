@@ -8,6 +8,9 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.14.7 – 27.12.2026
+- Kafelki graczy nie migają już po najechaniu na przyciski paska bocznego
+
 ## 0.14.6 – 27.12.2026
 - Usunięta opcja „Ukryj w zasobniku”: po uruchomieniu gry launcher można zminimalizować albo zostawić otwarty
 - Strona skina na koncie non-premium: usunięty opis pod wyborem modelu
