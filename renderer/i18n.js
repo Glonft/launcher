@@ -136,7 +136,6 @@
     'Przeciągnij, aby obrócić': 'Drag to rotate',
     'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
     'Bez peleryny': 'No cape', 'To konto nie ma żadnej oficjalnej peleryny.': 'This account has no official capes.', 'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
-    'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po wybraniu pliku wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.': 'Non-premium account: everyone on the MelinaSMP server will see your skin. After choosing a file you paste one command in game. Capes are only available for premium accounts.',
     'Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund': 'Preparing skin (MineSkin)… this may take a few seconds',
     'Mojang ogranicza częste zmiany – zapiszę to za chwilę': 'Mojang limits frequent changes – this will be saved shortly', 'Za dużo zmian naraz – odczekaj chwilę i spróbuj ponownie.': 'Too many changes at once – wait a moment and try again.',
     '✔ Skin gotowy, komenda jest już w schowku. W grze na serwerze:': '✔ Skin ready, the command is in your clipboard. In game on the server:',

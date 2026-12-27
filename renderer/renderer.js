@@ -1046,9 +1046,6 @@ function applySkinData(data) {
   setVariant(data.variant);
   renderCapes();
   refreshPreview();
-  $('skin-hint').textContent = data.offline
-    ? 'Konto non-premium: skin zobaczą wszyscy na serwerze MelinaSMP. Po wybraniu pliku wkleisz w grze jedną komendę. Peleryny są dostępne tylko dla kont premium.'
-    : '';
   showCommand(data.offline ? data.command : null);
 }
 function ensurePreview() {
