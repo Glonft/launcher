@@ -916,8 +916,12 @@ function openAddAccount(required = false) {
   ov.classList.toggle('required', required);
   ov.classList.remove('hidden');
   loginView('login', true);
-  // kursor od razu w polu nicku (albo hasła przy zapamiętanym koncie)
-  setTimeout(() => { const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass'); try { f.focus(); } catch { /* nic */ } }, 80);
+  setTimeout(focusLogin, 80);
+}
+/** Kursor w polu nicku (albo hasła przy zapamiętanym koncie). */
+function focusLogin() {
+  const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass');
+  try { f.focus(); } catch { /* nic */ }
 }
 /** Dwa ostatnio używane konta po wylogowaniu: kafelki z główką i nickiem nad polem nicku. X zapomina konto, a na jego miejsce wchodzi następne. */
 function showRemembered({ active, remembered: last, list }) {
@@ -1116,7 +1120,7 @@ $('btn-logout').onclick = async () => {
   renderAccounts(await L.logout());
 };
 L.on('accounts', (st) => renderAccounts(st));
-/** Okno bana. Launcher już wylogował gracza, więc pod spodem jest ekran logowania. */
+/** Okno bana. Launcher wylogowuje gracza, a okno logowania czeka ukryte (style.css) i wraca po „OK”. */
 L.on('ban', (b) => {
   $('ban-info').textContent = b.ip ? 'Ten ban obejmuje Twój adres IP. Nie możesz logować się ani grać na tym serwerze.' : 'Nie możesz logować się ani grać na tym serwerze.';
   $('ban-reason').textContent = b.reason || '';
@@ -1125,7 +1129,7 @@ L.on('ban', (b) => {
   $('ban').classList.remove('hidden');
   $('btn-ban-close').focus();
 });
-$('btn-ban-close').onclick = () => $('ban').classList.add('hidden');
+$('btn-ban-close').onclick = () => { $('ban').classList.add('hidden'); focusLogin(); };
 $('btn-ms').onclick = () => busy($('btn-ms'), async () => {
   $('login-error').textContent = '';
   try { renderAccounts(await L.addMicrosoft()); } catch (e) { $('login-error').textContent = 'Logowanie nieudane: ' + cleanErr(e); }
