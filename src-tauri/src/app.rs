@@ -734,6 +734,7 @@ impl App {
                 r
             }
             "accounts:registerServer" => self.accounts.register_server(&s(0), &s(1), &s(2), *arg(a, 3) != false).await?,
+            "accounts:confirmServer" => self.accounts.confirm_server(&s(0), &s(1), *arg(a, 2) != false).await?,
             "accounts:forgot" => self.accounts.forgot(&s(0)).await?,
             "accounts:myEmail" => self.accounts.my_email().await?,
             "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,

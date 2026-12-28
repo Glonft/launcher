@@ -948,14 +948,14 @@ function loginView(v, instant = false) {
   if (forgot && !instant) { layer.classList.remove('fl-in'); void layer.offsetWidth; layer.classList.add('fl-in'); }
   const base = forgot ? (layerBase || 'login') : v;
   if (!forgot) layerBase = v;
-  for (const [k, id] of Object.entries({ login: 'lv-login', register: 'lv-register' })) {
+  for (const [k, id] of Object.entries({ login: 'lv-login', register: 'lv-register', confirm: 'lv-confirm' })) {
     const f = $(id);
     const on = k === base;
     const was = !f.classList.contains('hidden');
     f.classList.toggle('hidden', !on);
     if (on && !was && !instant) { f.classList.remove('lv-in'); void f.offsetWidth; f.classList.add('lv-in'); }
   }
-  const focus = { login: $('nick').value ? 'login-pass' : 'nick', forgot: 'forgot-who', register: 'reg-nick' }[v];
+  const focus = { login: $('nick').value ? 'login-pass' : 'nick', forgot: 'forgot-who', register: 'reg-nick', confirm: 'confirm-code' }[v];
   setTimeout(() => $(focus).focus(), 30);
 }
 let layerBase = 'login';
@@ -1026,10 +1026,73 @@ $('lv-register').onsubmit = (e) => {
   if (p1 !== p2) { err.textContent = 'Hasła nie są takie same'; return; }
   busy($('btn-register'), async () => {
     try {
-      renderAccounts(await L.registerServer(nick, email, p1, true));
-      for (const id of ['reg-pass', 'reg-pass2']) $(id).value = '';
+      const r = await L.registerServer(nick, email, p1, true);
+      if (r.pending) { showConfirm(r, () => L.registerServer(nick, email, p1, true)); return; } // konto powstanie po wpisaniu kodu z maila
+      registered(r);
     } catch (x) { err.textContent = cleanErr(x); }
   });
+};
+function registered(st) {
+  renderAccounts(st);
+  confirming = null;
+  for (const id of ['reg-pass', 'reg-pass2', 'confirm-code']) $(id).value = '';
+}
+
+// ---------- rejestracja: kod z maila ----------
+let confirming = null; // { pending, resend }
+let resendTimer = null;
+const syncConfirmBtn = () => { $('btn-confirm').disabled = $('confirm-code').value.length !== 6; };
+function showConfirm(r, resend) {
+  confirming = { pending: r.pending, resend };
+  $('confirm-info').textContent = `Wysłaliśmy 6-cyfrowy kod na adres ${r.email}. Wpisz go w ciągu ${r.minutes} minut.`;
+  $('confirm-code').value = '';
+  $('confirm-error').textContent = '';
+  $('confirm-ok').classList.add('hidden');
+  syncConfirmBtn();
+  waitResend();
+  loginView('confirm');
+}
+/** Kolejny kod można wysłać po minucie. */
+function waitResend() {
+  const until = Date.now() + 60000;
+  clearInterval(resendTimer);
+  const tick = () => {
+    const s = Math.ceil((until - Date.now()) / 1000);
+    $('btn-resend').disabled = s > 0;
+    $('btn-resend').textContent = s > 0 ? `Wyślij kod ponownie (${s} s)` : 'Wyślij kod ponownie';
+    if (s <= 0) clearInterval(resendTimer);
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
+}
+$('confirm-code').oninput = () => { const v = $('confirm-code').value.replace(/\D/g, '').slice(0, 6); if (v !== $('confirm-code').value) $('confirm-code').value = v; syncConfirmBtn(); };
+$('confirm-back').onclick = () => loginView('register');
+$('lv-confirm').onsubmit = (e) => {
+  e.preventDefault();
+  const c = confirming;
+  if (!c || $('confirm-code').value.length !== 6) return;
+  $('confirm-error').textContent = '';
+  $('confirm-ok').classList.add('hidden');
+  busy($('btn-confirm'), async () => {
+    try { registered(await L.confirmServer(c.pending, $('confirm-code').value, true)); } catch (x) { $('confirm-error').textContent = cleanErr(x); }
+  }).then(syncConfirmBtn);
+};
+$('btn-resend').onclick = async () => {
+  const c = confirming;
+  if (!c || $('btn-resend').disabled) return;
+  $('btn-resend').disabled = true;
+  $('confirm-error').textContent = '';
+  $('confirm-ok').classList.add('hidden');
+  try {
+    const r = await c.resend();
+    if (confirming !== c) return; // w międzyczasie zaczęto rejestrację od nowa
+    if (!r.pending) { registered(r); return; }
+    c.pending = r.pending;
+    $('confirm-code').value = '';
+    syncConfirmBtn();
+    $('confirm-ok').classList.remove('hidden');
+    waitResend();
+  } catch (x) { $('confirm-error').textContent = cleanErr(x); $('btn-resend').disabled = false; }
 };
 const closeAddAccount = () => { $('add-account').classList.add('hidden'); $('add-account').classList.remove('required'); document.body.classList.remove('login-only'); };
 $('btn-logout').onclick = async () => {
@@ -2280,6 +2343,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (editing) { e.preventDefault(); closeSkinEdit(); return; }
   if (!$('forgot-layer').classList.contains('hidden')) { e.preventDefault(); loginView(layerBase || 'login'); return; }
+  if (!$('lv-confirm').classList.contains('hidden') && !$('add-account').classList.contains('hidden')) { e.preventDefault(); loginView('register'); return; }
   if (!$('lv-register').classList.contains('hidden') && !$('add-account').classList.contains('hidden')) { e.preventDefault(); loginView('login'); return; }
   const open = Object.keys(OVERLAY_CLOSE).map((id) => $(id)).filter((o) => o && !o.classList.contains('hidden'));
   const top = open[open.length - 1];

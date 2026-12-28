@@ -14,7 +14,7 @@
     backgroundImage: 'appearance:background', image: 'appearance:image', themeImage: 'theme:image', serverThemeImage: 'theme:serverImage',
     discordCounts: 'discord:counts', winMinimize: 'win:minimize', winToggleMax: 'win:toggleMax', winClose: 'win:close',
     getAccounts: 'accounts:get', addOffline: 'accounts:addOffline', addMicrosoft: 'accounts:addMicrosoft', selectAccount: 'accounts:select',
-    removeAccount: 'accounts:remove', logout: 'accounts:logout', loginServer: 'accounts:loginServer', registerServer: 'accounts:registerServer',
+    removeAccount: 'accounts:remove', logout: 'accounts:logout', loginServer: 'accounts:loginServer', registerServer: 'accounts:registerServer', confirmServer: 'accounts:confirmServer',
     forgotPassword: 'accounts:forgot', myEmail: 'accounts:myEmail', changeEmail: 'accounts:changeEmail',
     getSkin: 'skin:get', pickSkin: 'skin:pick', removeSkin: 'skin:remove', editSkin: 'skin:edit', orderSkins: 'skin:order', pickTexture: 'skin:pickTexture', setSkin: 'skin:set', resetSkin: 'skin:reset', setCape: 'skin:setCape', copySkinCommand: 'skin:copyCommand',
     play: 'game:play', cancelPlay: 'game:cancel', repair: 'game:repair', openFolder: 'game:openFolder', openExternal: 'open:external',

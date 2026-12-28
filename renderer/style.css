@@ -621,6 +621,10 @@ body:not(.login-only) .overlay.login { background: var(--overlay); backdrop-filt
 .remember { align-self: flex-start; font-size: 13px; color: var(--muted-2); }
 .login-link { align-self: center; color: var(--muted-2); font-weight: 600; }
 .login-link:hover { color: var(--accent); }
+.lv .code-input { font-size: 24px; font-weight: 700; letter-spacing: 8px; text-align: center; }
+#confirm-info { overflow-wrap: anywhere; }
+.resend { align-self: center; padding: 4px 8px; background: none; color: var(--muted-2); font-size: 13px; font-weight: 600; }
+.resend:hover:not(:disabled) { color: var(--accent); background: none; filter: none; }
 .login-foot { margin: 6px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
 .login-back { position: absolute; left: 16px; top: 16px; width: 34px; height: 34px; padding: 0; border-radius: 10px; background: var(--btn); color: var(--muted-2); font-size: 16px; }
 .login-key { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }

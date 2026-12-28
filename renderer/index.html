@@ -372,6 +372,18 @@
         <button id="btn-register" class="primary" type="submit">Zarejestruj się</button>
         <p class="login-foot">Masz już konto? <a href="#" id="go-login">Zaloguj się</a></p>
       </form>
+      <!-- Rejestracja: kod z maila -->
+      <form id="lv-confirm" class="lv hidden" novalidate>
+        <button type="button" class="login-x" id="confirm-back" aria-label="Wróć" title="Wróć"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h2>Potwierdź e-mail</h2>
+        <p id="confirm-info" class="hint"></p>
+        <input id="confirm-code" class="code-input" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" aria-label="Kod z maila">
+        <p id="confirm-error" class="error"></p>
+        <p id="confirm-ok" class="ok-text hidden">Wysłaliśmy nowy kod.</p>
+        <button id="btn-confirm" class="primary" type="submit" disabled>Potwierdź</button>
+        <button id="btn-resend" class="resend" type="button">Wyślij kod ponownie</button>
+        <p class="login-foot">Nie ma maila? Sprawdź folder spam.</p>
+      </form>
     </div>
     <!-- Reset hasła: osobny kafelek nad rozmytym oknem logowania -->
     <div id="forgot-layer" class="forgot-layer hidden">

@@ -152,7 +152,7 @@ impl Accounts {
         if self.auth_url.is_empty() {
             return Err("Logowanie kontem serwera jest niedostępne w tej wersji.".into());
         }
-        let r = http().post(format!("{}/api/auth/{p}", self.auth_url)).json(&body).timeout(Duration::from_secs(12)).send().await
+        let r = http().post(format!("{}/api/auth/{p}", self.auth_url)).json(&body).timeout(Duration::from_secs(if p == "register" { 40 } else { 12 })).send().await // rejestracja czeka, aż panel wyśle maila
             .map_err(|_| "Brak połączenia z serwerem logowania. Sprawdź internet i spróbuj ponownie.".to_string())?;
         let status = r.status().as_u16();
         Ok((status, r.json().await.unwrap_or_else(|_| json!({}))))
@@ -205,8 +205,15 @@ impl Accounts {
     pub async fn login_server(&self, nick: &str, password: &str, remember: bool) -> Res<Value> {
         self.save_server(&self.api("login", json!({ "nick": nick, "password": password })).await?, remember)
     }
+    /// Rejestracja. Panel ze skrzynką wysyła kod: { pending, email, minutes } i konto powstaje dopiero po `confirm_server`.
+    /// Panel bez skrzynki (i starszy) zakłada konto od razu.
     pub async fn register_server(&self, nick: &str, email: &str, password: &str, remember: bool) -> Res<Value> {
-        self.save_server(&self.api("register", json!({ "nick": nick, "email": email, "password": password })).await?, remember)
+        let r = self.api("register", json!({ "nick": nick, "email": email, "password": password, "confirm": true })).await?;
+        if r["pending"].is_string() { Ok(r) } else { self.save_server(&r, remember) }
+    }
+    /// Kod z maila kończy rejestrację i loguje na nowe konto.
+    pub async fn confirm_server(&self, pending: &str, code: &str, remember: bool) -> Res<Value> {
+        self.save_server(&self.api("confirm", json!({ "pending": pending, "code": code })).await?, remember)
     }
     pub async fn forgot(&self, who: &str) -> Res<Value> {
         self.api("forgot", json!({ "who": who })).await
@@ -470,6 +477,39 @@ mod tests {
         assert_eq!(a.remove("melina:ala").await.unwrap()["list"], json!([]));
         let got = tokio::task::spawn_blocking(|| h.join().unwrap()).await.unwrap();
         assert!(got[0].starts_with("POST /api/auth/logout ") && got[0].contains("\"t1\""), "{got:?}");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn rejestracja_z_kodem_z_maila() {
+        use std::io::{Read, Write};
+        // udawany panel: na rejestrację odpowiada prośbą o kod, na kod – tokenem
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", srv.local_addr().unwrap());
+        let panel = std::thread::spawn(move || {
+            [r#"{"pending":"id1","email":"a@b.pl","minutes":30}"#, r#"{"token":"t","nick":"Ala"}"#].map(|answer| {
+                let (mut s, _) = srv.accept().unwrap();
+                let mut req = String::new();
+                let mut b = [0; 4096];
+                while !req.ends_with('}') {
+                    let n = s.read(&mut b).unwrap();
+                    req.push_str(std::str::from_utf8(&b[..n]).unwrap());
+                }
+                write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{answer}", answer.len()).unwrap();
+                req
+            })
+        });
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let a = Accounts::new(d.clone(), &url);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let r = rt.block_on(a.register_server("Ala", "a@b.pl", "haslo1234", true)).unwrap();
+        assert_eq!(r["pending"], "id1");
+        assert_eq!(a.state()["active"], Value::Null); // bez kodu nie ma konta
+        let st = rt.block_on(a.confirm_server("id1", "123456", true)).unwrap();
+        assert_eq!(st["active"]["name"], "Ala");
+        let [reg, conf] = panel.join().unwrap();
+        assert!(reg.starts_with("POST /api/auth/register ") && reg.contains(r#""confirm":true"#));
+        assert!(conf.starts_with("POST /api/auth/confirm ") && conf.contains(r#""code":"123456""#) && conf.contains(r#""pending":"id1""#));
         std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
