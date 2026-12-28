@@ -1669,11 +1669,24 @@ async function openAddons() {
 let playersTimer = null;
 let lastPlayers = null;
 function playerCard(name) {
-  const img = el('img', { src: headUrl(name, 96), alt: '' });
+  const img = el('img', { alt: '' });
   img.onload = () => img.classList.add('loaded');
   img.onerror = () => { img.replaceWith(el('div', { className: 'player-noface' })); };
   if (img.complete && img.naturalWidth) img.classList.add('loaded');
+  playerFace(name).then((src) => { img.src = src; }, () => img.onerror());
   return el('div', { className: 'player-card' }, img, el('span', { textContent: name }));
+}
+/** Główka z tego samego skina, który widać w grze. Sam nick nie wystarcza: może go mieć i konto z hasłem, i cudze premium. */
+async function playerFace(name) {
+  const s = await L.playerSkin(name);
+  return s.premium ? headUrl(s.premium, 96) : cutHead(s.dataUrl || 'steve.png');
+}
+/** Po ponownym otwarciu listy: ktoś mógł w międzyczasie zmienić skina. */
+function refreshFaces() {
+  for (const c of document.querySelectorAll('#players-full .player-card[data-name]')) {
+    const img = c.querySelector('img');
+    if (img) playerFace(c.dataset.name).then((src) => { if (img.src !== src) img.src = src; }, () => {});
+  }
 }
 async function loadPlayers() {
   const box = $('players-full');
@@ -1715,7 +1728,7 @@ async function openPlayers() {
   // od razu ostatnia znana lista (bez migających zarysów), świeża podmienia się po cichu
   if (!lastPlayers) {
     $('players-full').replaceChildren(el('p', { className: 'hint', textContent: 'Wczytuję listę graczy…' }));
-  }
+  } else refreshFaces();
   await loadPlayers();
   clearInterval(playersTimer);
   playersTimer = setInterval(loadPlayers, 15 * 1000);

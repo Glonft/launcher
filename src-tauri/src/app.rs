@@ -691,6 +691,7 @@ impl App {
                 let p = if r["players"].is_object() { r["players"].clone() } else { json!({ "online": 0, "max": 0, "names": [] }) };
                 json!({ "online": r["online"], "full": false, "players": p, "error": r["error"] })
             }
+            "server:playerSkin" => self.accounts.player_skin(&s(0)).await?,
 
             "accounts:get" => self.accounts.state(),
             "accounts:addOffline" => self.accounts.add_offline(&s(0))?,

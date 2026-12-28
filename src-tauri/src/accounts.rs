@@ -176,6 +176,23 @@ impl Accounts {
     pub fn skins_url(&self) -> String {
         if self.auth_url.is_empty() { String::new() } else { format!("{}/api/auth/skins/", self.auth_url) }
     }
+    /// Skin gracza z listy, taki sam jak w grze: { dataUrl } (konto z hasłem), { premium: id } (skin od Mojang) albo {} (domyślny).
+    pub async fn player_skin(&self, nick: &str) -> Res<Value> {
+        if self.auth_url.is_empty() || !re!(r"^[A-Za-z0-9_]{3,16}$").is_match(nick) {
+            return Ok(json!({}));
+        }
+        let r = http().get(format!("{}{nick}.json", self.skins_url())).timeout(Duration::from_secs(12)).send().await.map_err(net)?;
+        if r.status().as_u16() == 404 {
+            return Ok(json!({}));
+        }
+        let j: Value = r.error_for_status().map_err(net)?.json().await.map_err(net)?;
+        if let Some(id) = j["premium"].as_str().filter(|x| re!(r"^[0-9a-f]{32}$").is_match(x)) {
+            return Ok(json!({ "premium": id }));
+        }
+        let Some(hash) = ["slim", "default"].iter().find_map(|k| j["textures"][k].as_str()).filter(|h| is_sha1(h)) else { return Ok(json!({})) };
+        let b = crate::skin::texture(&format!("{}textures/{hash}", self.skins_url())).await?;
+        Ok(json!({ "dataUrl": data_url("image/png", &b) }))
+    }
     /// Skin zapisany na serwerze: Some(null) = jeszcze żadnego, inaczej { variant, png }.
     pub async fn server_skin(&self, id: &str) -> Res<Option<Value>> {
         Ok(self.skin_api(id, "skin-get", json!({})).await?.map(|mut r| r["skin"].take()))
