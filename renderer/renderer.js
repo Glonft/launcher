@@ -912,16 +912,12 @@ function openAddAccount(required = false) {
   document.body.classList.toggle('login-only', required);
   if (!ov.classList.contains('hidden') && ov.classList.contains('required') === required) return;
   for (const id of ['login-error', 'forgot-error', 'reg-error']) $(id).textContent = '';
+  // zapamiętane konta mają kafelki, więc pola czekają puste na inne konto, a kursor stoi w nicku
+  $('nick').value = '';
   $('login-pass').value = '';
   ov.classList.toggle('required', required);
   ov.classList.remove('hidden');
   loginView('login', true);
-  setTimeout(focusLogin, 80);
-}
-/** Kursor w polu nicku (albo hasła przy zapamiętanym koncie). */
-function focusLogin() {
-  const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass');
-  try { f.focus(); } catch { /* nic */ }
 }
 /** Dwa ostatnio używane konta po wylogowaniu: kafelki z główką i nickiem nad polem nicku. X zapomina konto, a na jego miejsce wchodzi następne. */
 function showRemembered({ active, remembered: last, list }) {
@@ -1129,7 +1125,7 @@ L.on('ban', (b) => {
   $('ban').classList.remove('hidden');
   $('btn-ban-close').focus();
 });
-$('btn-ban-close').onclick = () => { $('ban').classList.add('hidden'); focusLogin(); };
+$('btn-ban-close').onclick = () => { $('ban').classList.add('hidden'); $('nick').focus(); };
 $('btn-ms').onclick = () => busy($('btn-ms'), async () => {
   $('login-error').textContent = '';
   try { renderAccounts(await L.addMicrosoft()); } catch (e) { $('login-error').textContent = 'Logowanie nieudane: ' + cleanErr(e); }
