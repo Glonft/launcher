@@ -1,5 +1,5 @@
 //! Stan launchera i wszystkie polecenia okna (nazwy jak kanały ipcMain w wersji Electron).
-use launcher_core::accounts::{Accounts, RELOGIN};
+use launcher_core::accounts::{ban_of, Accounts, RELOGIN};
 use launcher_core::ctx::*;
 use launcher_core::discord::Presence;
 use launcher_core::player_mods::{self as pm, PlayerMods};
@@ -97,6 +97,7 @@ impl App {
             crate::window::apply_icon(&a.handle, &a.manifest()).await;
             tokio::time::sleep(Duration::from_millis(2500)).await;
             a.prefetch_skin().await; // logowanie Microsoft w tle – okno skina będzie od razu gotowe
+            a.check_ban().await;
         });
         let a = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -120,6 +121,27 @@ impl App {
                 }
             }
         });
+    }
+
+    // ---------- bany ----------
+
+    /// Gdy błąd to ban: wylogowuje i pokazuje okno z powodem. Zwraca, czy to był ban.
+    fn ban_out(&self, e: &str) -> bool {
+        let Some(b) = ban_of(e) else { return false };
+        if let Ok(st) = self.accounts.logout() {
+            self.ui.send("accounts", st);
+        }
+        self.ui.send("ban", b);
+        true
+    }
+    /// Sprawdzenie w tle (start launchera, szybkie logowanie Microsoft).
+    async fn check_ban(&self) {
+        if self.running.load(SeqCst) {
+            return; // „Graj” sprawdza bana samo
+        }
+        if let Err(e) = self.accounts.check_ban().await {
+            self.ban_out(&e);
+        }
     }
 
     // ---------- statystyki i Discord ----------
@@ -243,7 +265,7 @@ impl App {
             if e == CANCELLED {
                 self.ui.log("Uruchamianie anulowane.");
                 self.ui.progress("Anulowano", 0.0);
-            } else {
+            } else if !self.ban_out(&e) {
                 self.ui.send("error", json!(e));
             }
         }
@@ -252,6 +274,14 @@ impl App {
         let ui = &self.ui;
         let s = self.settings.get();
         let dir = resolve(&self.game_dir());
+        // ban od razu, a nie po pobraniu modów. Wolny panel nie wstrzymuje gry: bana sprawdzi jeszcze bilet przed startem.
+        // Osobne zadanie, bo przerwane w połowie odświeżanie konta Microsoft zużyłoby jego jednorazowy token.
+        let a = self.clone();
+        let check = tauri::async_runtime::spawn(async move { a.accounts.check_ban().await });
+        if let Ok(Ok(Err(e))) = tokio::time::timeout(Duration::from_secs(5), check).await {
+            return Err(e);
+        }
+        ui.check_cancel()?;
         let (m, j, loader) = self.prepare(&dir).await?;
         let server = manifest::server(&m);
         match servers_dat::ensure_entry(&dir, &server) {
@@ -274,6 +304,7 @@ impl App {
                 ui.send("accounts", self.accounts.state());
                 return Err(e);
             }
+            Err(e) if ban_of(&e).is_some() => return Err(e),
             Err(e) => ui.log(format!("Uwaga: nie udało się potwierdzić konta na serwerze logowania ({e}). Jeśli serwer wymaga logowania, może Cię nie wpuścić.")),
         }
         let window = if truthy(&s["fullscreen"]) { "pełny ekran".into() } else { format!("{}×{}", s["width"], s["height"]) };
@@ -674,6 +705,13 @@ impl App {
     }
 
     pub async fn call(self: &Arc<Self>, ch: &str, a: &[Value]) -> Res<Value> {
+        let r = self.dispatch(ch, a).await;
+        match r {
+            Err(e) if self.ban_out(&e) => Err("Masz bana na tym serwerze.".into()),
+            r => r,
+        }
+    }
+    async fn dispatch(self: &Arc<Self>, ch: &str, a: &[Value]) -> Res<Value> {
         let s = |i: usize| text(arg(a, i));
         let win = &self.handle;
         Ok(match ch {
@@ -730,12 +768,19 @@ impl App {
             "accounts:addOffline" => self.accounts.add_offline(&s(0))?,
             "accounts:addMicrosoft" => {
                 let code = crate::window::microsoft_login(win, &msauth::MsApp::from_config()).await?;
-                self.accounts.add_microsoft(&code).await?
+                let r = self.accounts.add_microsoft(&code).await?;
+                self.accounts.check_ban().await?;
+                r
             }
             "accounts:select" => {
                 let r = self.accounts.select(&s(0)).await?;
-                let me = self.clone();
-                tauri::async_runtime::spawn(async move { me.prefetch_skin().await });
+                let (me, premium) = (self.clone(), r["active"]["type"] == "microsoft"); // konto z hasłem sprawdził już select
+                tauri::async_runtime::spawn(async move {
+                    me.prefetch_skin().await;
+                    if premium {
+                        me.check_ban().await;
+                    }
+                });
                 r
             }
             "accounts:remove" => self.accounts.remove(&s(0)).await?,

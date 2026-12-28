@@ -14,6 +14,7 @@ Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 - Przy pierwszym uruchomieniu launcher włącza się w języku Twojego systemu
 - Maile z launchera przychodzą po polsku albo po angielsku, tak jak masz ustawiony launcher
 - Pełne tłumaczenie launchera na angielski, także komunikatów o błędach
+- Zbanowany gracz widzi w launcherze powód i koniec bana
 - Launcher ma wszędzie jedną nazwę, także w folderach na dysku. Konta, ustawienia i światy zostają
 
 ## 0.16.2 – 28.12.2026

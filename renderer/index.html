@@ -397,6 +397,21 @@
     </div>
   </div>
 
+  <!-- Ban: powód i koniec -->
+  <div id="ban" class="overlay ban-overlay hidden">
+    <div class="panel narrow ban-panel" role="alertdialog" aria-modal="true" aria-labelledby="ban-title">
+      <span class="ban-ico"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></span>
+      <h2 id="ban-title">Masz bana</h2>
+      <p id="ban-info" class="hint"></p>
+      <dl class="ban-box">
+        <div id="ban-reason-row"><dt>Powód</dt><dd id="ban-reason"></dd></div>
+        <div><dt>Koniec bana</dt><dd id="ban-until"></dd></div>
+      </dl>
+      <p class="hint">Jeśli to pomyłka, napisz do administracji serwera.</p>
+      <button id="btn-ban-close" class="primary-sm">OK</button>
+    </div>
+  </div>
+
   <!-- Szczegóły wydarzenia -->
   <div id="ev-modal" class="overlay ev-overlay hidden">
     <div class="panel ev-panel" role="dialog" aria-modal="true">

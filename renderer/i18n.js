@@ -19,6 +19,10 @@
     'Nie masz jeszcze własnych modów. Dodaj minimapę, zoom albo shadery.': "You don't have any mods of your own yet. Add a minimap, zoom or shaders.",
     'Zaktualizuj': 'Update', 'Później': 'Later', 'Uruchom ponownie i zaktualizuj': 'Restart and update', 'Pokaż plik': 'Show file',
     'Masz najnowszą wersję launchera.': 'You have the latest launcher version.', 'Tryb deweloperski, aktualizacje wyłączone.': 'Developer mode, updates disabled.',
+    // ban
+    'Masz bana': 'You are banned', 'Masz bana na tym serwerze.': 'You are banned from this server.', 'Powód': 'Reason', 'Koniec bana': 'Ban ends', 'Ban na stałe': 'Permanent ban',
+    'Nie możesz logować się ani grać na tym serwerze.': 'You cannot log in or play on this server.', 'Ten ban obejmuje Twój adres IP. Nie możesz logować się ani grać na tym serwerze.': 'This ban covers your IP address. You cannot log in or play on this server.',
+    'Jeśli to pomyłka, napisz do administracji serwera.': 'If this is a mistake, contact the server staff.',
     // Moje mody: sprawdzanie aktualizacji, logowanie
     'Sprawdzanie aktualizacji…': 'Checking for updates…', 'Aktualizacja nie jest jeszcze pobrana.': 'The update has not been downloaded yet.', 'Zamknij grę przed aktualizacją launchera.': 'Close the game before updating the launcher.', 'Ta aktualizacja jest wymagana przez serwer.': 'This update is required by the server.',
     'Pobrana aktualizacja ma zły hash. Spróbuję później.': 'The downloaded update has a wrong hash. Will try again later.',
@@ -325,7 +329,7 @@
   const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'TEXTAREA']);
   // treści od administracji i graczy (wydarzenia, lista zmian, nicki): zostają tak, jak je napisano
-  const RAW = '#announcement, #changes-list li, .cl-card li, .cl-card > p, .nw-body h4, .nw-body p, .ev-card-body h3, .ev-card-body p, #ev-title, #ev-body, .ev-tag, #ev-tag, .player-card > span, #skin-name';
+  const RAW = '#announcement, #changes-list li, .cl-card li, .cl-card > p, .nw-body h4, .nw-body p, .ev-card-body h3, .ev-card-body p, #ev-title, #ev-body, .ev-tag, #ev-tag, .player-card > span, #skin-name, #ban-reason';
   let lang = 'pl';
   let busy = false;
   const orig = new WeakMap(); // węzeł tekstowy → { pl, en }
