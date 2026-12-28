@@ -8,6 +8,10 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.16.1 – 28.12.2026
+- Lista graczy pokazuje główki z tych samych skinów co w grze
+- Komenda skina nie wyświetla się już na kontach z hasłem
+
 ## 0.16.0 – 28.12.2026
 - Skin ustawiony w launcherze pokazuje się w grze sam
 
