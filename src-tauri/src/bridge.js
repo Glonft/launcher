@@ -10,7 +10,7 @@
 
   const api = { pathForFile: (f) => paths.get(f) || '', themeSaveImage: (bytes) => call('theme:saveImage', b64(bytes)) };
   const names = {
-    getApp: 'app:get', getChangelog: 'changelog:get', refreshInfo: 'info:refresh', pingServer: 'server:ping', getPlayers: 'server:players', playerSkin: 'server:playerSkin',
+    getApp: 'app:get', getChangelog: 'changelog:get', changesSeen: 'changelog:seen', refreshInfo: 'info:refresh', pingServer: 'server:ping', getPlayers: 'server:players', playerSkin: 'server:playerSkin',
     backgroundImage: 'appearance:background', image: 'appearance:image', themeImage: 'theme:image', serverThemeImage: 'theme:serverImage',
     discordCounts: 'discord:counts', winMinimize: 'win:minimize', winToggleMax: 'win:toggleMax', winClose: 'win:close',
     getAccounts: 'accounts:get', addOffline: 'accounts:addOffline', addMicrosoft: 'accounts:addMicrosoft', selectAccount: 'accounts:select',

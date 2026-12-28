@@ -95,6 +95,7 @@
     'Ten nick jest już zajęty.': 'This nickname is already taken.', 'Ten e-mail jest już przypisany do innego konta.': 'This e-mail is already used by another account.',
     'Podaj hasło, żeby zalogować się na to konto.': 'Enter the password to log in to this account.', 'Sesja wygasła – zaloguj się ponownie.': 'Session expired – please log in again.',
     'Brak połączenia z serwerem logowania. Sprawdź internet i spróbuj ponownie.': 'Cannot reach the login server. Check your internet connection and try again.',
+    'Za dużo prób. Spróbuj ponownie za kilka minut.': 'Too many attempts. Try again in a few minutes.',
     'Za dużo prób – spróbuj ponownie za kilka minut.': 'Too many attempts – try again in a few minutes.',
     // dodatki
     'Dodatkowe pliki od administracji, które możesz włączyć, jeśli chcesz. Zmiany zadziałają przy najbliższym kliknięciu „Graj”.': 'Extra files from the admins that you can turn on if you like. Changes apply the next time you click “Play”.',
