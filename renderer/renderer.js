@@ -917,9 +917,9 @@ function openAddAccount(required = false) {
   // kursor od razu w polu nicku (albo hasła przy zapamiętanym koncie)
   setTimeout(() => { const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass'); try { f.focus(); } catch { /* nic */ } }, 80);
 }
-/** Zapisane konta po wylogowaniu: kafelki z główką i nickiem nad polem nicku, ostatnio używane pierwsze. X zapomina konto. */
+/** Dwa ostatnio używane konta po wylogowaniu: kafelki z główką i nickiem nad polem nicku. X zapomina konto, a na jego miejsce wchodzi następne. */
 function showRemembered({ active, remembered: last, list }) {
-  const saved = active ? [] : [...list].reverse().sort((a, b) => (last ? (b.id === last.id) - (a.id === last.id) : 0));
+  const saved = active ? [] : [...list].reverse().sort((a, b) => (last ? (b.id === last.id) - (a.id === last.id) : 0)).slice(0, 2);
   $('login-remembered').classList.toggle('hidden', !saved.length);
   $('rem-divider').classList.toggle('hidden', !saved.length);
   const pickLabel = 'Zaloguj na zapamiętane konto';

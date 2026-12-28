@@ -282,10 +282,13 @@ impl Accounts {
             }
         }
         self.update(|d| {
-            let a = d.by_id(Some(id)).ok_or("Nie ma takiego konta.")?;
-            if a["type"] == "melina" && !truthy(&a["token"]) {
+            let i = d.list.iter().position(|a| a["id"] == id).ok_or("Nie ma takiego konta.")?;
+            if d.list[i]["type"] == "melina" && !truthy(&d.list[i]["token"]) {
                 return Err("Podaj hasło, żeby zalogować się na to konto.".into());
             }
+            // lista jest w kolejności używania (ostatnie na końcu) – okno logowania pokazuje dwa ostatnie
+            let a = d.list.remove(i);
+            d.list.push(a);
             d.active = Some(id.into());
             d.logged_out = false;
             Ok(())
@@ -325,7 +328,7 @@ impl Accounts {
             token = d.by_id(Some(id)).filter(|a| a["type"] == "melina").and_then(|a| self.server_token(a).ok());
             d.list.retain(|a| a["id"] != id);
             if d.active.as_deref() == Some(id) {
-                d.active = d.list.first().and_then(|a| a["id"].as_str()).map(Into::into);
+                d.active = d.list.last().and_then(|a| a["id"].as_str()).map(Into::into);
             }
             Ok(())
         })?;
@@ -533,5 +536,19 @@ mod tests {
     fn uuid_offline() {
         // wartość z uuid.v3('Steve', uuid.v3.DNS) w Node
         assert_eq!(offline_auth("Steve").uuid, "e9df5bd1-28bb-31c6-8eb0-4ad41f47d874");
+    }
+    #[tokio::test]
+    async fn kolejnosc_uzywania() {
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("accounts.json"), r#"{"active":"offline:c","list":[{"id":"offline:a","type":"offline","name":"a"},{"id":"offline:b","type":"offline","name":"b"},{"id":"offline:c","type":"offline","name":"c"}]}"#).unwrap();
+        let a = Accounts::new(d.clone(), "");
+        let names = |v: Value| arr(&v["list"]).iter().map(|x| text(&x["name"])).collect::<String>();
+        assert_eq!(names(a.select("offline:a").await.unwrap()), "bca");
+        assert_eq!(names(a.select("offline:b").await.unwrap()), "cab");
+        assert!(a.select("offline:x").await.is_err());
+        assert_eq!(names(a.logout().unwrap()), "cab"); // nic nie znika z listy
+        assert_eq!(a.remove("offline:b").await.unwrap()["remembered"]["name"], "a"); // poprzednio używane
+        std::fs::remove_dir_all(d).unwrap();
     }
 }
