@@ -38,9 +38,9 @@ function cutHead(url) {
   });
 }
 function paintHeads() {
-  const { active, remembered } = accountsState;
+  const { active } = accountsState;
   if (active) $('rail-head').style.backgroundImage = `url("${accountHead(active)}")`;
-  if (remembered) $('rem-img').style.backgroundImage = `url("${accountHead(remembered)}")`;
+  showRemembered(accountsState);
 }
 /** Zapamiętuje główkę z aktualnego skina konta (dataUrl = null: brak własnego skina). */
 async function updateHead(a, dataUrl) {
@@ -893,7 +893,7 @@ function renderAccounts(state) {
   const changed = skinOwner !== (a ? a.id : null);
   if (changed) forgetSkin(a);
   updatePlayButton();
-  showRemembered(state.remembered);
+  showRemembered(state);
   if (!a) { hideNews(); openAddAccount(true); return; }
   closeAddAccount();
   showNews();
@@ -917,15 +917,33 @@ function openAddAccount(required = false) {
   // kursor od razu w polu nicku (albo hasła przy zapamiętanym koncie)
   setTimeout(() => { const f = $('login-remembered').classList.contains('hidden') ? $('nick') : $('login-pass'); try { f.focus(); } catch { /* nic */ } }, 80);
 }
-/** Zapamiętane konto po wylogowaniu: główka + nick nad polem nicku, X zapomina konto. */
-function showRemembered(r) {
-  const on = !!r;
-  $('login-remembered').classList.toggle('hidden', !on);
-  $('rem-divider').classList.toggle('hidden', !on);
-  if (!on) return;
-  $('rem-name').textContent = r.name;
-  $('rem-img').style.backgroundImage = `url("${accountHead(r)}")`;
-  $('rem-pick').onclick = () => busy($('rem-pick'), async () => {
+/** Zapisane konta po wylogowaniu: kafelki z główką i nickiem nad polem nicku, ostatnio używane pierwsze. X zapomina konto. */
+function showRemembered({ active, remembered: last, list }) {
+  const saved = active ? [] : [...list].reverse().sort((a, b) => (last ? (b.id === last.id) - (a.id === last.id) : 0));
+  $('login-remembered').classList.toggle('hidden', !saved.length);
+  $('rem-divider').classList.toggle('hidden', !saved.length);
+  const pickLabel = 'Zaloguj na zapamiętane konto';
+  const forgetLabel = 'Zapomnij to konto';
+  $('login-remembered').replaceChildren(...saved.map((r) => {
+    const img = el('span', { className: 'rem-img' });
+    img.style.backgroundImage = `url("${accountHead(r)}")`;
+    const pick = el('button', { type: 'button', className: 'rem-pick', 'aria-label': pickLabel }, img, el('b', { textContent: r.name }));
+    pick.onclick = () => quickLogin(r, pick);
+    const x = el('button', { type: 'button', className: 'rem-x', title: forgetLabel, 'aria-label': forgetLabel }, svgIcon('M6 6l12 12M18 6L6 18', 10));
+    x.onclick = async () => {
+      accountsState = await L.removeAccount(r.id);
+      if ($('nick').value === r.name) $('nick').value = '';
+      showRemembered(accountsState);
+    };
+    return el('div', { className: 'rem-item' }, pick, x);
+  }));
+}
+/** Logowanie jednym kliknięciem; na czas sprawdzania sesji pozostałe kafelki są zablokowane. */
+function quickLogin(r, pick) {
+  const box = $('login-remembered');
+  if (box.inert) return;
+  box.inert = true;
+  busy(pick, async () => {
     $('login-error').textContent = ''; // np. po zamkniętym oknie Microsoftu
     try { renderAccounts(await L.selectAccount(r.id)); } catch (e) {
       $('login-error').textContent = cleanErr(e);
@@ -934,13 +952,7 @@ function showRemembered(r) {
       $('nick').value = r.name;
       $('login-pass').focus();
     }
-  });
-  $('rem-x').onclick = async () => {
-    const st = await L.removeAccount(r.id);
-    if ($('nick').value === r.name) $('nick').value = '';
-    showRemembered(null);
-    accountsState = st;
-  };
+  }).finally(() => { box.inert = false; });
 }
 /** Przełączanie widoków okna logowania (z krótkim przejściem). Reset hasła to osobny kafelek nad rozmytym oknem logowania. */
 function loginView(v, instant = false) {

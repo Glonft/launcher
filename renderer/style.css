@@ -889,7 +889,10 @@ input, select, textarea { transition: border-color .15s ease; }
 .ifield input { padding-left: 40px !important; }
 .login-x { position: absolute; right: 14px; top: 14px; width: 32px; height: 32px; padding: 0; border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--muted-2); display: flex; align-items: center; justify-content: center; z-index: 2; }
 .login-x:hover { color: var(--text); background: rgba(255, 255, 255, .12); filter: none; }
-.remembered { position: relative; align-self: center; margin: 2px 0; }
+/* przy wielu kontach lista się przewija; dopełnienie mieści wystające X */
+.remembered { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; max-height: 146px; margin: -6px 0 -4px; padding: 8px 8px 6px; overflow-y: auto; scrollbar-width: thin; }
+.remembered.hidden { display: none; }
+.rem-item { position: relative; }
 .rem-pick { display: flex; align-items: center; gap: 10px; padding: 6px 20px 6px 6px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); color: var(--text); }
 .rem-pick:hover { border-color: var(--accent-line); filter: none; }
 .rem-img { width: 36px; height: 36px; border-radius: 9px; background: var(--chip) center / cover no-repeat; image-rendering: pixelated; }
