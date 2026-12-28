@@ -142,7 +142,7 @@ async fn resumable(f: &Seed, on: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<()
         let code = r.status().as_u16();
         if code == 416 {
             let _ = tokio::fs::remove_file(&p.part).await;
-            return Err(Fail::Other("Serwer odrzucił wznowienie – spróbuję od początku.".into()));
+            return Err(Fail::Other("Serwer odrzucił wznowienie. Spróbuję od początku.".into()));
         }
         if !r.status().is_success() {
             return Err(Fail::Other(format!("HTTP {code} przy pobieraniu {}", base_name(&f.path))));
@@ -170,13 +170,13 @@ async fn resumable(f: &Seed, on: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<()
     }
     let size = tokio::fs::metadata(&p.part).await.map_err(o)?.len();
     if f.size > 0 && size != f.size {
-        return Err(Fail::Other(format!("Niepełny plik ({size}/{} B) – dokończę przy następnym uruchomieniu.", f.size)));
+        return Err(Fail::Other(format!("Niepełny plik ({size}/{} B). Dokończę przy następnym uruchomieniu.", f.size)));
     }
     let (part, is256) = (p.part.clone(), f.sha256.is_some());
     let got = blocking(move || if is256 { sha256_file(&part) } else { sha1_file(&part) }).await.and_then(|x| x).map_err(Fail::Other)?;
     if &got != f.sha256.as_ref().unwrap_or(&f.sha1) {
         let _ = tokio::fs::remove_file(&p.part).await;
-        return Err(Fail::Other(format!("Uszkodzony plik {} – pobiorę go od nowa.", base_name(&f.path))));
+        return Err(Fail::Other(format!("Uszkodzony plik {}. Pobiorę go od nowa.", base_name(&f.path))));
     }
     tokio::fs::rename(&p.part, &p.ready).await.map_err(o)?;
     write_atomic(&p.marker, json!({ "hash": f.hash() }).to_string().as_bytes()).map_err(Fail::Other)

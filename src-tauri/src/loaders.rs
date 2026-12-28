@@ -73,7 +73,7 @@ async fn neoforge(dir: &Path, v: &str, java: &Path, ui: &Ui) -> Res<String> {
     if !ok || !json_file.exists() {
         // bez tego następny start uznałby niedokończoną instalację za gotową
         let _ = std::fs::remove_file(&json_file);
-        return Err("Instalacja NeoForge nie powiodła się – zobacz log.".into());
+        return Err("Instalacja NeoForge nie powiodła się. Zobacz log.".into());
     }
     Ok(id)
 }
@@ -87,7 +87,7 @@ async fn fabric(dir: &Path, mc: &str, v: &str, ui: &Ui) -> Res<String> {
     let r = http().get(format!("https://meta.fabricmc.net/v2/versions/loader/{mc}/{v}/profile/json")).send().await
         .map_err(|e| format!("Brak połączenia z serwerem Fabric ({}).", net(e)))?;
     match r.status().as_u16() {
-        400 | 404 => return Err(format!("Fabric {v} nie istnieje dla Minecraft {mc} – sprawdź \"loader.version\" w pack.json.")),
+        400 | 404 => return Err(format!("Fabric {v} nie istnieje dla Minecraft {mc}. Sprawdź \"loader.version\" w pack.json.")),
         c if c >= 300 => return Err(format!("Serwer Fabric odpowiedział HTTP {c}.")),
         _ => {}
     }
@@ -102,7 +102,7 @@ async fn fabric(dir: &Path, mc: &str, v: &str, ui: &Ui) -> Res<String> {
 
 /// Argumenty JVM z pliku wersji (module path, --add-opens itd.) – bez nich NeoForge nie wystartuje.
 fn jvm_args(dir: &Path, id: &str) -> Res<Vec<String>> {
-    let j = read_json(&version_json(dir, id)).ok_or("Uszkodzony plik wersji silnika – użyj „Napraw instalację”.")?;
+    let j = read_json(&version_json(dir, id)).ok_or("Uszkodzony plik wersji silnika. Użyj „Napraw instalację”.")?;
     let lib = dir.join("libraries");
     Ok(arr(&j["arguments"]["jvm"]).iter().filter_map(Value::as_str) // wpisy warunkowe (rules) pomijamy
         .map(|a| a.replace("${library_directory}", &lib.to_string_lossy())

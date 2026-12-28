@@ -62,7 +62,7 @@ pub fn save_theme(buf: &[u8]) -> Res<Value> {
         return Err("Pusty plik.".into());
     }
     if buf.len() > 10 * 1024 * 1024 {
-        return Err("Obrazek jest za duży – maksymalnie 10 MB.".into());
+        return Err("Obrazek jest za duży (maksymalnie 10 MB).".into());
     }
     let ext = if buf.starts_with(b"\x89PNG\r\n\x1a\n") {
         "png"

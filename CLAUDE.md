@@ -17,6 +17,8 @@ teksty i komentarze też są po polsku. **To repo jest publiczne.**
 
 - `src-tauri/` – launcher w Rust (Tauri 2). To z tego buduje się wydania.
 - `renderer/` – interfejs (HTML, CSS, JS). Teksty angielskie są w `renderer/i18n.js`.
+  Każdy nowy tekst dla gracza (także błąd z Rusta albo z panelu) potrzebuje tam wersji angielskiej, bez niej `npm test` nie przejdzie.
+  Wstawki zapisujemy jako `{}`. W tekstach dla gracza nie używamy myślnika „ – ”.
 - `src-tauri/src/bridge.js` – most `window.launcher` między interfejsem a Rustem.
   Nowa funkcja = wpis w `bridge.js` i obsługa w `src-tauri/src/app.rs`.
 - `agent/` – łatka skinów (Java): launcher podpina ją do gry przy starcie, a ona pobiera skiny graczy z panelu.

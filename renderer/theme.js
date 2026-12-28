@@ -73,9 +73,9 @@
     const c = normalize(colors);
     const v = vars(c);
     const out = [];
-    if (contrast(c.accent, v['--on-accent']) < 3) out.push('Tekst na przycisku „Graj” będzie słabo czytelny – wybierz jaśniejszy albo ciemniejszy akcent.');
-    if (contrast(c.accent, c.card) < 2) out.push('Akcent słabo odróżnia się od kafelków – linki i aktywne ikonki będą mało widoczne.');
-    if (contrast(v['--text'], c.card) < 4.5) out.push('Tekst na kafelkach będzie słabo czytelny – kafelki są za jasne albo za podobne do tekstu.');
+    if (contrast(c.accent, v['--on-accent']) < 3) out.push('Tekst na przycisku „Graj” będzie słabo czytelny. Wybierz jaśniejszy albo ciemniejszy akcent.');
+    if (contrast(c.accent, c.card) < 2) out.push('Akcent słabo odróżnia się od kafelków. Linki i aktywne ikonki będą mało widoczne.');
+    if (contrast(v['--text'], c.card) < 4.5) out.push('Tekst na kafelkach będzie słabo czytelny. Kafelki są za jasne albo za podobne do tekstu.');
     if (contrast(c.bg, c.card) < 1.06) out.push('Kafelki prawie nie odróżniają się od tła.');
     return out;
   }

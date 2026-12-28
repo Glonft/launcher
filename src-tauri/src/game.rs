@@ -167,7 +167,7 @@ pub async fn prepare(l: &Launch<'_>, ui: &Ui) -> Res<Vec<String>> {
     let vdir = l.dir.join("versions").join(id);
     let v = version(l, &vdir.join(format!("{}.json", l.mc))).await?;
     let custom = match &l.loader.version_id {
-        Some(c) => read_json(&version_json(l.dir, c)).ok_or("Uszkodzony plik wersji silnika – użyj „Napraw instalację”.")?,
+        Some(c) => read_json(&version_json(l.dir, c)).ok_or("Uszkodzony plik wersji silnika. Użyj „Napraw instalację”.")?,
         None => Value::Null,
     };
     let natives = natives(l, &v, ui).await?;
@@ -193,7 +193,7 @@ pub async fn prepare(l: &Launch<'_>, ui: &Ui) -> Res<Vec<String>> {
 
     let todo = missing(libs.into_iter().map(|x| x.item).collect()).await?;
     if let Some(x) = todo.iter().find(|x| x.url.is_empty() && !x.dest.exists()) {
-        return Err(format!("Brakuje pliku silnika {} – użyj „Napraw instalację”.", file_name(&x.dest)));
+        return Err(format!("Brakuje pliku silnika {}. Użyj „Napraw instalację”.", file_name(&x.dest)));
     }
     ui.check_cancel()?;
     download_all(ui, todo.into_iter().filter(|x| !x.url.is_empty()).collect(), 8, |d, t, _| ui.progress("Pobieranie: classes", d as f64 / t as f64)).await?;
@@ -204,7 +204,7 @@ pub async fn prepare(l: &Launch<'_>, ui: &Ui) -> Res<Vec<String>> {
     let ai = &v["assetIndex"];
     let idx = missing(vec![Item { url: text(&ai["url"]), dest: index_file.clone(), sha1: ai["sha1"].as_str().map(Into::into) }]).await?;
     download_all(ui, idx, 1, |_, _, _| {}).await?;
-    let index = read_json(&index_file).ok_or("Uszkodzona lista zasobów Minecrafta – spróbuj ponownie.")?;
+    let index = read_json(&index_file).ok_or("Uszkodzona lista zasobów Minecrafta. Spróbuj ponownie.")?;
     let mut objs = vec![];
     for (name, o) in index["objects"].as_object().into_iter().flatten() {
         let h = o["hash"].as_str().filter(|h| is_sha1(h)).ok_or_else(|| format!("Zła suma zasobu {name}"))?;

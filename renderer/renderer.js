@@ -62,6 +62,8 @@ let logText = '';
 let logTimer = null;
 /** Gra potrafi wypisać setki linii na sekundę, więc okienko logu odświeża się najwyżej co 100 ms. */
 function addLog(msg) {
+  // linie launchera w języku interfejsu; logi samej gry (wiele linii naraz albo „[…”) bez zmian
+  if (!/^\[|\n/.test(msg)) msg = I18N.tr(msg);
   logText += msg + '\n';
   if (logText.length > 40000) logText = logText.slice(-30000);
   logTimer = logTimer || setTimeout(() => {
@@ -284,7 +286,7 @@ async function applyLook({ animate = false } = {}) {
     dim = t.dim || 0; blur = t.blur || 0;
     url = await themeImageUrl(t.image);
     if (my !== lookToken) return;
-    if (t.image && !url) themeMsg('Nie znaleziono pliku tła tego motywu – launcher używa samego koloru tła. Wybierz obrazek jeszcze raz w edycji motywu.');
+    if (t.image && !url) themeMsg('Nie znaleziono pliku tła tego motywu. Launcher używa samego koloru tła. Wybierz obrazek jeszcze raz w edycji motywu.');
     else themeMsg('');
   } else {
     themeMsg('');
@@ -580,13 +582,13 @@ function teSlider({ value, min, max, step = 1, onInput, label }) {
 /** Rząd z kolorem: próbka (klik otwiera pełną paletę) · suwak · HEX albo wartość. */
 function teColorRow(label, get, set, { slider = 'light', sliderLabel, hex = true } = {}) {
   const picker = el('input', { type: 'color', className: 'te-picker', value: get(), 'aria-label': label });
-  const sw = el('button', { type: 'button', className: 'te-swatch', 'aria-label': `${label} – paleta` }, el('i'));
+  const sw = el('button', { type: 'button', className: 'te-swatch', 'aria-label': `${label}: paleta` }, el('i'));
   const paintSw = () => { sw.firstChild.style.background = get(); };
   sw.onclick = () => picker.click();
   const hexIn = el('input', { className: 'te-hex', value: get(), maxLength: 7, 'aria-label': `${label} (HEX)` });
   let rng;
   if (slider === 'light') {
-    rng = teSlider({ value: Math.round(hexHsl(get())[2] * 100), min: 4, max: 96, label: sliderLabel || `${label} – jasność`, onInput: (v) => { const [hh, ss] = hexHsl(get()); set(hslHex(hh, ss, v / 100)); sync(false); } });
+    rng = teSlider({ value: Math.round(hexHsl(get())[2] * 100), min: 4, max: 96, label: sliderLabel || `${label}: jasność`, onInput: (v) => { const [hh, ss] = hexHsl(get()); set(hslHex(hh, ss, v / 100)); sync(false); } });
   } else rng = slider;
   const sync = (light = true) => { picker.value = get(); hexIn.value = get(); paintSw(); if (light && slider === 'light') rng.value = Math.round(hexHsl(get())[2] * 100); teChanged(); };
   picker.oninput = () => { set(picker.value); sync(); };
@@ -609,7 +611,7 @@ function teUseFile(file) {
   $('te-error').textContent = '';
   if (!file) return;
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { $('te-error').textContent = 'Wybierz obrazek PNG, JPG albo WEBP.'; return; }
-  if (file.size > 10 * 1024 * 1024) { $('te-error').textContent = 'Obrazek jest za duży – maksymalnie 10 MB.'; return; }
+  if (file.size > 10 * 1024 * 1024) { $('te-error').textContent = 'Obrazek jest za duży (maksymalnie 10 MB).'; return; }
   file.arrayBuffer().then((buf) => L.themeSaveImage(new Uint8Array(buf))).then((r) => {
     teDraft.image = r.file;
     renderThemeEditor();
@@ -634,7 +636,7 @@ function renderThemeEditor() {
     const mainRow = teColorRow('Tło ciemniejsze (Główne)', () => C.bg, (v) => { C.bg = v; });
     const cardRow = teColorRow('Tło karty (Przezroczyste)', () => C.card, (v) => { C.card = v; }, { slider: alphaR, hex: false });
     cardRow.querySelector('.te-val').replaceWith(alphaVal);
-    const prev = el('div', { className: 'te-drop' }, el('span', { className: 'muted', textContent: 'Bez obrazka – sam kolor tła' }));
+    const prev = el('div', { className: 'te-drop' }, el('span', { className: 'muted', textContent: 'Bez obrazka, sam kolor tła' }));
     themeImageUrl(d.image).then((u) => { if (u) prev.replaceChildren(el('img', { src: u, alt: '' })); });
     prev.addEventListener('dragover', (e) => { e.preventDefault(); prev.classList.add('over'); });
     prev.addEventListener('dragleave', () => prev.classList.remove('over'));
@@ -861,7 +863,7 @@ async function refreshStatus() {
     $('players-badge').textContent = r.online && r.players.online ? String(r.players.online) : '';
     st.classList.toggle('on', !!r.online);
     st.classList.toggle('off', !r.online);
-    st.title = r.online ? `Online${r.version ? ' – ' + r.version : ''}` : (r.error || 'Offline');
+    st.title = r.online ? `Online${r.version ? ' · ' + r.version : ''}` : (r.error || 'Offline');
     $('status-text').textContent = r.online ? 'Online' : 'Offline';
     $('players-count').textContent = r.online ? String(r.players.online) : '–';
     $('ping-ms').textContent = r.online ? `${r.latency} ms` : '–';
@@ -1486,7 +1488,7 @@ $('btn-skin-pick').onclick = async () => {
     renderSaved();
     refreshPreview();
     foldSaved(false);
-    toast(known ? 'Ten skin jest już zapisany' : 'Dodano skina – kliknij go, żeby założyć');
+    toast(known ? 'Ten skin jest już zapisany' : 'Dodano skina. Kliknij go, żeby założyć');
   } catch (e) { $('skin-error').textContent = cleanErr(e); }
 };
 
@@ -1531,7 +1533,7 @@ async function saveSkin() {
     if (!sameAccount()) return;
     // limit zmian Mojang: wybór zostaje i zapisze się sam (ostatni wygrywa)
     if (!skinData.offline && cleanErr(e).includes('Za dużo zmian naraz') && skinThrottled < 5) {
-      if (!skinThrottled) toast('Mojang ogranicza częste zmiany – zapiszę to za chwilę');
+      if (!skinThrottled) toast('Mojang ogranicza częste zmiany. Zapiszę to za chwilę');
       skinWait = Date.now() + Math.min(60, 10 * 2 ** skinThrottled++) * 1000;
       return; // finally zaplanuje kolejną próbę
     }
@@ -1612,9 +1614,9 @@ function showUpdateButton(u) {
   const pct = Math.max(0, Math.min(100, Number(u.percent) || 0));
   $('upd-ring-fill').setAttribute('stroke-dasharray', `${((st === 'downloading' ? pct : 0) / 100) * 78.54} 78.54`);
   const tip = {
-    available: `Dostępna nowa wersja ${u.version || updKnown} – kliknij, aby pobrać`,
+    available: `Dostępna nowa wersja ${u.version || updKnown}. Kliknij, aby pobrać`,
     downloading: `Pobieranie aktualizacji… ${pct}%`,
-    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane – kliknij, aby pokazać plik` : 'Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję',
+    ready: u.state === 'manual' ? `Wersja ${u.version} pobrana do folderu Pobrane. Kliknij, aby pokazać plik` : 'Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję',
     error: 'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie',
   }[st];
   $('upd-tip').textContent = tip;
@@ -1650,10 +1652,10 @@ function showUpdate(u) {
   }
   const info = {
     checking: 'Sprawdzanie aktualizacji…', latest: 'Masz najnowszą wersję launchera.',
-    available: `Dostępna wersja ${u.version} – kliknij ikonę obok PL w górnym pasku.`,
-    downloading: `Pobieranie wersji ${u.version || ''}…`, ready: `Wersja ${u.version} pobrana – kliknij zieloną ikonę obok PL w górnym pasku.`,
-    manual: `Wersja ${u.version} pobrana do folderu Pobrane – ten folder nie pozwala na automatyczną podmianę, uruchom nowy plik ręcznie.`,
-    error: `Błąd aktualizacji: ${u.error || ''}`, dev: 'Tryb deweloperski – aktualizacje wyłączone.',
+    available: `Dostępna wersja ${u.version}. Kliknij ikonę obok PL w górnym pasku.`,
+    downloading: `Pobieranie wersji ${u.version || ''}…`, ready: `Wersja ${u.version} pobrana. Kliknij zieloną ikonę obok PL w górnym pasku.`,
+    manual: `Wersja ${u.version} pobrana do folderu Pobrane. Ten folder nie pozwala na automatyczną podmianę, uruchom nowy plik ręcznie.`,
+    error: `Błąd aktualizacji: ${u.error || ''}`, dev: 'Tryb deweloperski, aktualizacje wyłączone.',
   }[u.state];
   if (info) $('version-info').dataset.update = info;
   renderVersionInfo();
@@ -1666,10 +1668,10 @@ L.on('update', showUpdate);
 L.on('seed', (st) => {
   const box = $('seed-status');
   box.classList.toggle('hidden', !st);
-  if (st) box.textContent = `W tle: ${st.name} – ${st.total ? Math.floor((st.done / st.total) * 100) : 0}% (${fmtBytes(st.done)}${st.total ? ` z ${fmtBytes(st.total)}` : ''})`;
+  if (st) box.textContent = `W tle: ${st.name}, ${st.total ? Math.floor((st.done / st.total) * 100) : 0}% (${fmtBytes(st.done)}${st.total ? ` z ${fmtBytes(st.total)}` : ''})`;
   $('addons-seed').classList.toggle('hidden', !st);
   $('addons-dot').classList.toggle('hidden', !st);
-  if (st) $('addons-seed').textContent = `Pobieranie w tle: ${st.name} – ${st.total ? Math.floor((st.done / st.total) * 100) : 0}% (${fmtBytes(st.done)}${st.total ? ` z ${fmtBytes(st.total)}` : ''}). Możesz w tym czasie grać.`;
+  if (st) $('addons-seed').textContent = `Pobieranie w tle: ${st.name}, ${st.total ? Math.floor((st.done / st.total) * 100) : 0}% (${fmtBytes(st.done)}${st.total ? ` z ${fmtBytes(st.total)}` : ''}). Możesz w tym czasie grać.`;
 });
 $('btn-update-start').onclick = async () => {
   try { await L.startUpdate(); } catch (e) { addLog('BŁĄD: ' + cleanErr(e)); }
@@ -1724,7 +1726,7 @@ function renderAddons(optional, choices) {
       el('div', { className: 'desc', textContent: g.description || '' }));
     if (g.replacesData) {
       info.append(el('div', { className: 'desc warn-text', textContent:
-        'Zastąpi Twoje obecne dane tego dodatku (kopia zostanie zachowana jako plik .kopia). Pobiera się w tle – możesz grać w trakcie.' }));
+        'Zastąpi Twoje obecne dane tego dodatku (kopia zostanie zachowana jako plik .kopia). Pobiera się w tle, możesz grać w trakcie.' }));
     }
     sw.onchange = async () => {
       $('addons-error').textContent = '';
@@ -1783,7 +1785,7 @@ async function loadPlayers() {
     const p = r.players;
     $('players-badge').textContent = p.online ? String(p.online) : '';
     if (!p.online) {
-      box.replaceChildren(el('p', { className: 'hint players-empty', textContent: 'Nikogo nie ma – bądź pierwszy!' }));
+      box.replaceChildren(el('p', { className: 'hint players-empty', textContent: 'Nikogo nie ma, bądź pierwszy!' }));
     } else {
       // każdy gracz to osobny kafelek: istniejące zostają, nowi wjeżdżają z animacją, ci co wyszli znikają
       const names = [...p.names].sort((a, b) => a.localeCompare(b, 'pl', { sensitivity: 'base' }));
@@ -2158,9 +2160,9 @@ const MM_CATS = {
   ],
 };
 const MM_TEXT = {
-  mod: { hint: 'Mody tylko dla Ciebie, np. minimapa, zoom albo lepsze dźwięki. Mody oznaczone „wymaga serwera” muszą być też na serwerze – bez tego możesz nie wejść do gry.', list: 'Twoje mody', q: 'Szukaj w Modrinth, np. minimap, zoom, sound…', empty: 'Nie masz jeszcze własnych modów.' },
-  shader: { hint: 'Shadery zmieniają oświetlenie, cienie i wodę. Potrzebują moda Iris – launcher zaproponuje go przy pierwszym shaderze. Włączasz je w grze: Opcje → Ustawienia grafiki → Paczki shaderów.', list: 'Twoje shadery', q: 'Szukaj shaderów, np. Complementary, BSL…', empty: 'Nie masz jeszcze shaderów.' },
-  installed: { hint: 'Wszystkie mody, które masz w grze. Mody z kłódką dodała administracja serwera – są potrzebne do gry i nie da się ich usunąć. Swoje mody możesz wyłączać i usuwać.', list: 'Zainstalowane mody', q: '', empty: 'Brak informacji o modach – uruchom grę przynajmniej raz.' },
+  mod: { hint: 'Mody tylko dla Ciebie, np. minimapa, zoom albo lepsze dźwięki. Mody oznaczone „wymaga serwera” muszą być też na serwerze. Bez tego możesz nie wejść do gry.', list: 'Twoje mody', q: 'Szukaj w Modrinth, np. minimap, zoom, sound…', empty: 'Nie masz jeszcze własnych modów.' },
+  shader: { hint: 'Shadery zmieniają oświetlenie, cienie i wodę. Potrzebują moda Iris. Launcher zaproponuje go przy pierwszym shaderze. Włączasz je w grze: Opcje → Ustawienia grafiki → Paczki shaderów.', list: 'Twoje shadery', q: 'Szukaj shaderów, np. Complementary, BSL…', empty: 'Nie masz jeszcze shaderów.' },
+  installed: { hint: 'Wszystkie mody, które masz w grze. Mody z kłódką dodała administracja serwera. Są potrzebne do gry i nie da się ich usunąć. Swoje mody możesz wyłączać i usuwać.', list: 'Zainstalowane mody', q: '', empty: 'Brak informacji o modach. Uruchom grę przynajmniej raz.' },
   resourcepack: { hint: 'Paczki tekstur zmieniają wygląd bloków, przedmiotów i interfejsu. Włączasz je w grze: Opcje → Paczki zasobów.', list: 'Twoje paczki tekstur', q: 'Szukaj paczek tekstur, np. Faithful, Fresh Animations…', empty: 'Nie masz jeszcze paczek tekstur.' },
 };
 const mm = { kind: 'mod', cat: '', offset: 0, total: 0, seq: 0, showAll: false, state: {} };
@@ -2207,9 +2209,9 @@ function resultAction(h) {
       await L.myModsAddModrinth('iris', 'mod');
     }
     if ((h.needsServer || h.serverOnly) && !await askConfirm(h.serverOnly
-      ? `${h.title} działa tylko na serwerze – u Ciebie nic nie zmieni. Zainstalować mimo to?`
+      ? `${h.title} działa tylko na serwerze. U Ciebie nic nie zmieni. Zainstalować mimo to?`
       : `${h.title} musi być też na serwerze. Bez tego możesz nie wejść na serwer (wtedy użyj „Uruchom bez moich modów”). Zainstalować mimo to?`)) return;
-    const added = await L.myModsAddModrinth(h.id, h.kind);
+    const added = (await L.myModsAddModrinth(h.id, h.kind)).map((x) => I18N.tr(x));
     $('mymods-msg').textContent = added.length > 1 ? `Zainstalowano: ${added.join(', ')}` : `Zainstalowano: ${added[0] || h.title}`;
     await refreshMyMods();
     refreshResultActions();
@@ -2278,8 +2280,8 @@ async function addMyModFiles(paths) {
     const results = paths ? (await Promise.all(paths.map((p) => L.myModsAddFile(p)))).flat() : await L.myModsAddFile(null);
     if (!results.length) { $('mymods-msg').textContent = ''; return; }
     const ok = results.filter((r) => r.ok).map((r) => r.ok);
-    const bad = results.filter((r) => r.error).map((r) => r.error);
-    $('mymods-msg').textContent = [ok.length ? `Dodano: ${ok.join(', ')}. Uwaga: mody spoza Modrinth nie są sprawdzane – jeśli gra się wysypie, wyłącz je.` : '', ...bad].filter(Boolean).join(' ');
+    const bad = results.filter((r) => r.error).map((r) => r.error.replace(/^(.+?\.\w+): ([\s\S]+)$/, (m, f, e) => `${f}: ${I18N.tr(e)}`));
+    $('mymods-msg').textContent = [ok.length ? I18N.tr(`Dodano: ${ok.join(', ')}. Uwaga: mody spoza Modrinth nie są sprawdzane. Jeśli gra się wysypie, wyłącz je.`) : '', ...bad].filter(Boolean).join(' ');
     await refreshMyMods();
   } catch (e) { $('mymods-msg').textContent = cleanErr(e); }
 }

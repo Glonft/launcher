@@ -80,6 +80,10 @@ impl App {
     fn lang(&self) -> &'static str {
         if self.settings.get()["lang"] == "en" { "en" } else { "pl" }
     }
+    /// Teksty spoza okna launchera (okna systemowe, status na Discordzie); resztę tłumaczy renderer/i18n.js.
+    fn t(&self, pl: &'static str, en: &'static str) -> &'static str {
+        if self.lang() == "en" { en } else { pl }
+    }
     fn game_dir(&self) -> PathBuf {
         self.settings.game_dir()
     }
@@ -151,12 +155,12 @@ impl App {
         let name = manifest::server(&m).name;
         let started = self.game_started.load(SeqCst);
         let state = match (started > 0, *lock(&self.players)) {
-            (false, _) => format!("Serwer {name}"),
-            (true, Some((on, max))) => format!("{on}/{max} graczy online"),
-            (true, None) => "Na serwerze".into(),
+            (false, _) => format!("{} {name}", self.t("Serwer", "Server")),
+            (true, Some((on, max))) => format!("{on}/{max} {}", self.t("graczy online", "players online")),
+            (true, None) => self.t("Na serwerze", "On the server").into(),
         };
         let mut a = json!({
-            "details": if started > 0 { format!("Gra na {name}") } else { "W launcherze".into() }, "state": state,
+            "details": if started > 0 { format!("{} {name}", self.t("Gra na", "Playing on")) } else { self.t("W launcherze", "In the launcher").into() }, "state": state,
             "assets": { "large_image": m["links"]["discordImage"].as_str().filter(|s| !s.is_empty()).unwrap_or("logo"), "large_text": name },
             "instance": false,
         });
@@ -164,7 +168,7 @@ impl App {
             a["timestamps"] = json!({ "start": started });
         }
         if let Some(l) = manifest::discord_link(&m).filter(|_| truthy(&s["discordRpcButton"])) {
-            a["buttons"] = json!([{ "label": "Dołącz do Discorda", "url": l }]);
+            a["buttons"] = json!([{ "label": self.t("Dołącz do Discorda", "Join our Discord"), "url": l }]);
         }
         self.presence.set(Some((id, a)));
     }
@@ -206,7 +210,7 @@ impl App {
         let (a, mm) = (self.clone(), m.clone());
         tauri::async_runtime::spawn(async move { a.hello(&mm, true).await });
         if let Some(need) = manifest::required_launcher(&m) {
-            return Err(format!("Serwer wymaga launchera w wersji {need} lub nowszej (masz {VERSION}). Zaktualizuj launcher – przycisk na górze okna albo strona serwera."));
+            return Err(format!("Serwer wymaga launchera w wersji {need} lub nowszej (masz {VERSION}). Zaktualizuj launcher przyciskiem na górze okna albo ze strony serwera."));
         }
         ui.check_cancel()?;
         let j = java::ensure(dir, ui, Some(num_or(&m["java"], 21.0) as u32).filter(|v| *v > 0).unwrap_or(21)).await?;
@@ -273,7 +277,7 @@ impl App {
             Err(e) => ui.log(format!("Uwaga: nie udało się potwierdzić konta na serwerze logowania ({e}). Jeśli serwer wymaga logowania, może Cię nie wpuścić.")),
         }
         let window = if truthy(&s["fullscreen"]) { "pełny ekran".into() } else { format!("{}×{}", s["width"], s["height"]) };
-        ui.log(format!("RAM: {}–{} GB, okno: {window}", s["minRamGB"], s["maxRamGB"]));
+        ui.log(format!("RAM: {}-{} GB, okno: {window}", s["minRamGB"], s["maxRamGB"]));
         ui.check_cancel()?;
         let mc = text(&m["minecraft"]);
         let args = game::prepare(&game::Launch { dir: &dir, mc: &mc, loader: &loader, auth: &auth, settings: &s, server: format!("{}:{}", server.host, server.port), skins: self.accounts.skins_url() }, ui).await?;
@@ -333,7 +337,7 @@ impl App {
         }.await;
         match &r {
             Ok(()) => {
-                self.ui.log("Naprawa zakończona – możesz grać.");
+                self.ui.log("Naprawa zakończona. Możesz grać.");
                 self.ui.progress("Naprawa zakończona", 1.0);
             }
             Err(e) => self.ui.send("error", json!(e)),
@@ -371,7 +375,7 @@ impl App {
             let s = self.settings.set(&json!({ "gameDir": new.to_string_lossy() }))?;
             let o = old.clone();
             if blocking(move || std::fs::remove_dir_all(o)).await?.is_err() && old.exists() {
-                self.ui.log(format!("Nie udało się usunąć całego starego folderu ({}) – możesz go skasować ręcznie.", old.display()));
+                self.ui.log(format!("Nie udało się usunąć całego starego folderu ({}). Możesz go skasować ręcznie.", old.display()));
             }
             self.ui.log("Pliki przeniesione.");
             return Ok(s);
@@ -491,7 +495,7 @@ impl App {
             }
         } else if let Some((_, b)) = here["dataUrl"].as_str().and_then(|u| u.split_once(',')) {
             if self.upload_skin(&id, &f, unb64(b)?, skin::variant(&text(&here["variant"]))).await? {
-                self.ui.log("Obecny skin został zapisany na serwerze – w grze pokaże się bez komendy.");
+                self.ui.log("Obecny skin został zapisany na serwerze. W grze pokaże się bez komendy.");
             }
         }
         Ok(())
@@ -522,16 +526,16 @@ impl App {
             if acc["type"] == "melina" {
                 let _one = self.skin_lock.lock().await;
                 if !self.upload_skin(&text(&acc["id"]), &f, buf, variant).await? {
-                    return Err("Serwer nie przyjął skina – spróbuj ponownie później.".into());
+                    return Err("Serwer nie przyjął skina. Spróbuj ponownie później.".into());
                 }
-                self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
+                self.ui.log("Skin zapisany na serwerze. W grze pokaże się po wejściu na serwer.");
                 return self.skin_state(acc, true).await;
             }
             let url = skin::mineskin(buf.clone(), variant, &format!("{} {}", text(&acc["name"]), cfg_str("appName"))).await?;
             let command = skin::command(variant, &url);
             write_atomic(&f, json!({ "variant": variant, "url": url, "command": command, "dataUrl": data_url("image/png", &buf), "at": now_ms() }).to_string().as_bytes())?;
             copy(&command)?;
-            self.ui.log(format!("Skin gotowy – komenda skopiowana do schowka: {command}"));
+            self.ui.log(format!("Skin gotowy. Komenda skopiowana do schowka: {command}"));
             return self.skin_state(acc, false).await;
         }
         let known = self.known_skin(acc).await;
@@ -638,7 +642,7 @@ impl App {
         }
         let l = Some(text(&m["loader"]["type"])).filter(|s| !s.is_empty()).unwrap_or("neoforge".into());
         if l == "vanilla" {
-            return Err("Serwer działa bez modów (vanilla) – własnych modów nie da się dodać.".into());
+            return Err("Serwer działa bez modów (vanilla). Własnych modów nie da się dodać.".into());
         }
         Ok((text(&m["minecraft"]), l))
     }
@@ -755,7 +759,7 @@ impl App {
             }
             "skin:pick" | "skin:pickTexture" => {
                 let acc = self.active()?;
-                let Some(p) = crate::window::pick_files(win, "Wybierz plik skina (PNG 64×64)", "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
+                let Some(p) = crate::window::pick_files(win, self.t("Wybierz plik skina (PNG 64×64)", "Choose a skin file (PNG 64×64)"), "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
                 if std::fs::metadata(&p).map_err(es)?.len() > 1024 * 1024 {
                     return Err("Plik jest za duży (maks. 1 MB).".into());
                 }
@@ -797,7 +801,7 @@ impl App {
                 if acc["type"] != "microsoft" {
                     let _ = std::fs::remove_file(self.skin_file(&acc, false));
                     copy("/skin clear")?;
-                    self.ui.log("Przywracanie domyślnego skina – komenda /skin clear skopiowana do schowka.");
+                    self.ui.log("Przywracanie domyślnego skina. Komenda /skin clear skopiowana do schowka.");
                     let mut st = self.skin_state(&acc, false).await?;
                     st["command"] = json!("/skin clear");
                     return Ok(st);
@@ -869,7 +873,7 @@ impl App {
                 let l = self.mods_target()?.1;
                 let files = match arg(a, 0).as_str() {
                     Some(p) => vec![PathBuf::from(p)],
-                    None => crate::window::pick_files(win, "Wybierz mod (.jar)", "Mody, shadery, paczki tekstur", &["jar", "zip"], true).await,
+                    None => crate::window::pick_files(win, self.t("Wybierz mod (.jar)", "Choose a mod (.jar)"), self.t("Mody, shadery, paczki tekstur", "Mods, shaders, resource packs"), &["jar", "zip"], true).await,
                 };
                 let p = self.mods();
                 blocking(move || files.iter().map(|f| match p.add_file(f, &l) {
@@ -926,7 +930,7 @@ impl App {
                 let mut i = arg(a, 0).as_object().cloned().unwrap_or_default();
                 i.remove("gameDir"); // folder zmienia się osobno
                 let before = self.settings.get()["uiScale"].clone();
-                let rpc = i.contains_key("discordRpc") || i.contains_key("discordRpcButton");
+                let rpc = ["discordRpc", "discordRpcButton", "lang"].iter().any(|k| i.contains_key(*k)); // status na Discordzie jest w języku launchera
                 let scale = i.contains_key("uiScale");
                 let out = self.settings.set(&Value::Object(i))?;
                 if rpc {
@@ -937,7 +941,7 @@ impl App {
                 }
                 out
             }
-            "settings:pickFolder" => json!(crate::window::pick_folder(win, "Wybierz folder instalacji gry", &self.game_dir()).await.map(|p| p.to_string_lossy().into_owned())),
+            "settings:pickFolder" => json!(crate::window::pick_folder(win, self.t("Wybierz folder instalacji gry", "Choose the game installation folder"), &self.game_dir()).await.map(|p| p.to_string_lossy().into_owned())),
             "settings:changeGameDir" => self.change_game_dir(&s(0), truthy(arg(a, 1))).await?,
 
             "update:get" => {

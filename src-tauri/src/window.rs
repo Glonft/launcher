@@ -185,7 +185,7 @@ pub async fn microsoft_login(h: &AppHandle, app: &MsApp) -> Res<String> {
     let (tx2, a) = (tx.clone(), app.clone());
     let url = app.login_url().parse().map_err(es)?;
     let mut b = WebviewWindowBuilder::new(h, LABEL, WebviewUrl::External(url))
-        .title("Logowanie Microsoft")
+        .title("Microsoft")
         .inner_size(520.0, 680.0)
         .center()
         .on_navigation(move |u| match a.code_from(u.as_str()) {

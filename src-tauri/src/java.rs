@@ -50,7 +50,7 @@ pub async fn ensure(base: &Path, ui: &Ui, major: u32) -> Res<Java> {
         bin = find(&dir);
         if bin.is_none() {
             let _ = std::fs::remove_dir_all(&dir);
-            return Err("Java po rozpakowaniu jest niekompletna – spróbuj ponownie.".into());
+            return Err("Java po rozpakowaniu jest niekompletna. Spróbuj ponownie.".into());
         }
         ui.log(format!("Java {major} gotowa."));
     }
