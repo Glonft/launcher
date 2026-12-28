@@ -22,7 +22,6 @@
     // ban
     'Masz bana': 'You are banned', 'Masz bana na tym serwerze.': 'You are banned from this server.', 'Powód': 'Reason', 'Koniec bana': 'Ban ends', 'Ban na stałe': 'Permanent ban',
     'Nie możesz logować się ani grać na tym serwerze.': 'You cannot log in or play on this server.', 'Ten ban obejmuje Twój adres IP. Nie możesz logować się ani grać na tym serwerze.': 'This ban covers your IP address. You cannot log in or play on this server.',
-    'Jeśli to pomyłka, napisz do administracji serwera.': 'If this is a mistake, contact the server staff.',
     // Moje mody: sprawdzanie aktualizacji, logowanie
     'Sprawdzanie aktualizacji…': 'Checking for updates…', 'Aktualizacja nie jest jeszcze pobrana.': 'The update has not been downloaded yet.', 'Zamknij grę przed aktualizacją launchera.': 'Close the game before updating the launcher.', 'Ta aktualizacja jest wymagana przez serwer.': 'This update is required by the server.',
     'Pobrana aktualizacja ma zły hash. Spróbuję później.': 'The downloaded update has a wrong hash. Will try again later.',
