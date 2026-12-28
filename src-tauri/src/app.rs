@@ -381,10 +381,15 @@ impl App {
         let acc = self.active()?;
         if acc["type"] != "microsoft" {
             let f = self.skin_file(&acc, false);
-            if !cached && !f.exists() {
-                let _ = self.sync_skin(&acc).await; // np. pierwsze logowanie na tym komputerze
+            let mut o = read_json(&f).unwrap_or(Value::Null);
+            // pierwsze logowanie na tym komputerze albo skin ustawiony jeszcze komendą, którego nie ma na serwerze
+            if !cached && (o.is_null() || !o["command"].is_null()) {
+                let _ = self.sync_skin(&acc).await;
+                o = read_json(&f).unwrap_or(Value::Null);
             }
-            let o = read_json(&f).unwrap_or(Value::Null);
+            if acc["type"] == "melina" {
+                o["command"] = Value::Null; // skin konta z hasłem pokazuje się w grze sam
+            }
             return Ok(json!({ "name": acc["name"], "offline": true, "variant": skin::variant(&text(&o["variant"])), "dataUrl": o["dataUrl"], "capes": [], "command": o["command"] }));
         }
         let cache = self.skin_file(&acc, true);
@@ -492,10 +497,11 @@ impl App {
             skin::validate(&buf)?;
             if acc["type"] == "melina" {
                 let _one = self.skin_lock.lock().await;
-                if self.upload_skin(&text(&acc["id"]), &f, buf.clone(), variant).await? {
-                    self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
-                    return self.skin_state(true).await;
+                if !self.upload_skin(&text(&acc["id"]), &f, buf, variant).await? {
+                    return Err("Serwer nie przyjął skina – spróbuj ponownie później.".into());
                 }
+                self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
+                return self.skin_state(true).await;
             }
             let url = skin::mineskin(buf.clone(), variant, &format!("MelinaSMP {}", text(&acc["name"]))).await?;
             let command = skin::command(variant, &url);

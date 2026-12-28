@@ -1,6 +1,6 @@
 //! Skin i peleryna. Premium: oficjalne API Minecrafta. Konto serwera: skin trafia do panelu, a w grze pokazuje go
 //! łatka z folderu agent/.
-//! Konto bez hasła (albo starszy panel): MineSkin + komenda SkinRestorera do schowka.
+//! Konto bez hasła: MineSkin + komenda SkinRestorera do schowka.
 use crate::ctx::*;
 use crate::re;
 use crate::util::*;
