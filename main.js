@@ -776,7 +776,7 @@ app.whenReady().then(() => {
       whatsNew = changelog().filter((e) => e.version === cur); // aktualizacja ze starszej wersji
     }
     if (seen !== cur) { try { settings.set({ lastSeenVersion: cur }); } catch { /* ignoruj */ } }
-    return { appName: config.appName, version: cur, portable: isPortable(), info: publicInfo(cachedManifest()), whatsNew, changelog: changelog(), uiAnim: settings.get().uiAnim !== false, lang: settings.get().lang === 'en' ? 'en' : 'pl' };
+    return { appName: config.appName, launcherName: config.launcherName, version: cur, portable: isPortable(), info: publicInfo(cachedManifest()), whatsNew, changelog: changelog(), uiAnim: settings.get().uiAnim !== false, lang: settings.get().lang === 'en' ? 'en' : 'pl' };
   });
   ipcMain.handle('changelog:get', () => changelog());
   ipcMain.handle('info:refresh', async () => {

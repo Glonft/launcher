@@ -51,16 +51,18 @@ fn minor(id: &str) -> Option<u32> {
     if first > 1 { Some(first.max(21)) } else { p.next()?.parse().ok() }
 }
 
-const SKINS_DIR: &str = "libraries/pl/melinasmp/skiny";
+const SKINS_DIR: &str = "libraries/launcher/skiny";
 /// Łatka skinów (źródła w agent/): gra pokazuje skiny ustawione w launcherze bez żadnego moda.
 /// Zwraca argument Javy albo None, gdy ta wersja gry jej nie obsługuje. Ścieżka jest względna (gra startuje w swoim
 /// folderze), żeby nie przeszkadzały w niej spacje ani polskie znaki. Leży wśród bibliotek gry, żeby gracz nie widział
 /// osobnego folderu; obok niej łatka zapisuje listę ostatnich skinów.
 fn skins_patch(dir: &Path, mc: &str, root: &str) -> Res<Option<String>> {
     let home = dir.join(SKINS_DIR);
-    // do wersji 0.16.1 był to folder „skiny” w folderze gry; usuwamy z niego tylko pliki launchera
-    let old = dir.join("skiny");
-    if old.is_dir() {
+    // dawne miejsca (do 0.16.1 i do 0.16.2); usuwamy z nich tylko pliki launchera
+    for old in ["libraries/pl/melinasmp/skiny", "skiny"].map(|d| dir.join(d)) {
+        if !old.is_dir() {
+            continue;
+        }
         const LAST: &str = "skiny-ostatnie.properties";
         if !home.join(LAST).exists() && std::fs::create_dir_all(&home).is_ok() {
             let _ = std::fs::rename(old.join(LAST), home.join(LAST));
@@ -68,7 +70,11 @@ fn skins_patch(dir: &Path, mc: &str, root: &str) -> Res<Option<String>> {
         for f in ["skiny.jar", LAST] {
             let _ = std::fs::remove_file(old.join(f));
         }
-        let _ = std::fs::remove_dir(&old); // tylko pusty
+        // tylko puste
+        let mut d = Some(old.as_path());
+        while let Some(p) = d.filter(|p| *p != dir && std::fs::remove_dir(p).is_ok()) {
+            d = p.parent();
+        }
     }
     if root.is_empty() || !patchable(mc) {
         return Ok(None);
@@ -369,7 +375,7 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("skiny.jar"), "x").unwrap();
         std::fs::write(old.join("skiny-ostatnie.properties"), "ala=slim").unwrap();
-        assert_eq!(skins_patch(&dir, "1.21.1", "https://a/").unwrap().unwrap(), "-javaagent:libraries/pl/melinasmp/skiny/skiny.jar=https://a/");
+        assert_eq!(skins_patch(&dir, "1.21.1", "https://a/").unwrap().unwrap(), "-javaagent:libraries/launcher/skiny/skiny.jar=https://a/");
         assert!(home.join("skiny.jar").exists() && !old.exists());
         assert_eq!(std::fs::read_to_string(home.join("skiny-ostatnie.properties")).unwrap(), "ala=slim");
         // cudze pliki w nim zostają

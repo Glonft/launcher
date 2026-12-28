@@ -126,8 +126,9 @@ document.addEventListener('contextmenu', (e) => { if (!(e.target.closest && e.ta
 
 // ---------- wygląd od serwera (kolory, tło, układ) ----------
 let currentBg = null;
+let launcherName = 'Launcher'; // nazwa z tego wydania – z getApp()
 function applyAppearance(a) {
-  const name = (a && a.appName) || 'MelinaSMP Launcher';
+  const name = (a && a.appName) || launcherName;
   document.title = name;
   $('brand-name').textContent = name;
   // ikona z panelu: w górnym pasku i w oknie logowania
@@ -1980,7 +1981,9 @@ async function uncover() {
 }
 async function init() {
   const a = await L.getApp();
-  document.title = a.appName;
+  launcherName = a.launcherName;
+  document.title = $('brand-name').textContent = launcherName;
+  $('login-server').textContent = a.appName;
   launcherChangelog = a.changelog || null;
   I18N.set(a.lang);
   animOn = a.uiAnim !== false; document.body.classList.toggle('no-anim', !animOn);

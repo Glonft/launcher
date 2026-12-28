@@ -523,7 +523,7 @@ impl App {
                 self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
                 return self.skin_state(acc, true).await;
             }
-            let url = skin::mineskin(buf.clone(), variant, &format!("MelinaSMP {}", text(&acc["name"]))).await?;
+            let url = skin::mineskin(buf.clone(), variant, &format!("{} {}", text(&acc["name"]), cfg_str("appName"))).await?;
             let command = skin::command(variant, &url);
             write_atomic(&f, json!({ "variant": variant, "url": url, "command": command, "dataUrl": data_url("image/png", &buf), "at": now_ms() }).to_string().as_bytes())?;
             copy(&command)?;
@@ -682,7 +682,7 @@ impl App {
                 if new.is_empty() && set["lastSeenVersion"] != VERSION {
                     let _ = self.settings.set(&json!({ "lastSeenVersion": VERSION }));
                 }
-                json!({ "appName": cfg_str("appName"), "version": VERSION, "portable": self.updater.kind == Kind::Portable, "info": manifest::public_info(&self.manifest()),
+                json!({ "appName": cfg_str("appName"), "launcherName": cfg_str("launcherName"), "version": VERSION, "portable": self.updater.kind == Kind::Portable, "info": manifest::public_info(&self.manifest()),
                     "whatsNew": new, "changelog": changelog::entries(), "uiAnim": set["uiAnim"] != false, "lang": if set["lang"] == "en" { "en" } else { "pl" } })
             }
             "changelog:get" => json!(changelog::entries()),

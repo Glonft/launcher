@@ -66,7 +66,7 @@ fn with_suffix(p: &Path, s: &str) -> PathBuf {
     p.with_file_name(format!("{stem}{s}{ext}"))
 }
 fn can_write(dir: &Path) -> bool {
-    let t = dir.join(format!(".melinasmp-write-test-{}", std::process::id()));
+    let t = dir.join(format!(".launcher-write-test-{}", std::process::id()));
     std::fs::write(&t, b"").is_ok() && std::fs::remove_file(t).is_ok()
 }
 
@@ -119,7 +119,7 @@ impl Updater {
         let dir = self.exe.parent().unwrap_or(&self.exe);
         let in_place = self.kind == Kind::Setup || can_write(dir);
         let target = match (self.kind, in_place) {
-            (Kind::Setup, _) => std::env::temp_dir().join(format!("melinasmp-{v}")).join(name),
+            (Kind::Setup, _) => std::env::temp_dir().join(format!("launcher-{v}")).join(name),
             (_, true) => with_suffix(&self.exe, ".new"),
             (_, false) => downloads().join(name),
         };

@@ -19,7 +19,7 @@ fn main_window(h: &AppHandle) -> Option<WebviewWindow> {
 
 pub fn create(h: &AppHandle) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(h, "main", WebviewUrl::App("index.html".into()))
-        .title(cfg_str("appName"))
+        .title(cfg_str("launcherName"))
         .inner_size(BASE.0, BASE.1)
         .decorations(false) // własny pasek górny w launcherze
         .resizable(true)
@@ -135,7 +135,7 @@ pub fn restore(h: &AppHandle) {
 /// Tytuł i ikona okna z panelu (ikona pliku .exe jest wbudowana przy budowaniu).
 pub async fn apply_icon(h: &AppHandle, m: &Value) {
     let Some(w) = main_window(h) else { return };
-    let _ = w.set_title(&manifest::app_name(m).unwrap_or_else(|| format!("{} Launcher", cfg_str("appName"))));
+    let _ = w.set_title(&manifest::app_name(m).unwrap_or_else(|| cfg_str("launcherName").into()));
     let img = match images::cached(&manifest::appearance(m)["icon"], "images", "ikona").await.ok().flatten() {
         Some(p) => image::open(p).ok(),
         None => image::load_from_memory(include_bytes!("../../renderer/app-icon.png")).ok(),

@@ -1,5 +1,7 @@
 {
+  "launcherName": "MelinaSMP Launcher",
   "appName": "MelinaSMP",
+  "dataDirName": "MelinaSMP Launcher",
   "gameDirName": ".melinasmp",
   "manifestUrl": "https://glonft.github.io/modpack/manifest.json",
   "server": {

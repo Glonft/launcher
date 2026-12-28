@@ -5,6 +5,7 @@ pub mod crypt;
 pub mod ctx;
 pub mod discord;
 pub mod download;
+pub mod folders;
 pub mod game;
 pub mod images;
 pub mod jar;

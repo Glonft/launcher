@@ -35,5 +35,26 @@ for (const id of new Set([...renderer.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => 
   if (!html.includes(`id="${id}"`) && !renderer.includes(`id: '${id}'`) && !renderer.includes(`id="${id}"`)) errors.push(`renderer.js: brak elementu #${id}`);
 }
 
+// 4. nazwa launchera pochodzi z panelu (scripts/fetch-branding.js) – w kodzie nie może być wpisana na stałe
+const { names } = require('./fetch-branding');
+const same = (raw, want) => { const got = JSON.stringify(names(raw)); if (got !== JSON.stringify(want)) errors.push(`nazwy dla „${raw}”: ${got}`); };
+const all = (launcherName, appName, dataDirName, gameDirName, slug) => ({ launcherName, appName, dataDirName, gameDirName, slug });
+same('ananasLauncher', all('ananasLauncher', 'ananasLauncher', 'ananasLauncher', '.ananaslauncher', 'ananasLauncher'));
+same('MelinaSMP Launcher', all('MelinaSMP Launcher', 'MelinaSMP', 'MelinaSMP Launcher', '.melinasmp', 'MelinaSMP-Launcher'));
+same('Żółw & Spółka!', all('Żółw  Spółka!', 'Żółw  Spółka!', 'Żółw  Spółka!', '.zolw-spolka', 'Zolw-Spolka'));
+same('Minecraft.', all('Minecraft.', 'Minecraft', 'Minecraft', '.minecraft-launcher', 'Minecraft'));
+same('con', all('con', 'Launcher con', 'Launcher con', '.launcher-con', 'Launcher-con'));
+for (const raw of [null, '', ' .. ', '<>']) same(raw, null);
+// wolno: nagłówki wysyłane do serwerów, komentarze i dawne nazwy, po których rozpoznajemy starsze instalacje
+const allowed = /User-Agent|const UA:|LEGACY_|libraries\/pl\/melinasmp|^\s*(\/\/|\/\*|\*)/;
+for (const d of ['renderer', 'src-tauri/src']) {
+  for (const f of fs.readdirSync(path.join(root, d))) {
+    if (!/\.(js|html|css|rs)$/.test(f)) continue;
+    read(`${d}/${f}`).split(/#\[cfg\(test\)\]\s*mod tests/)[0].split('\n').forEach((l, i) => {
+      if (/melinasmp/i.test(l) && !allowed.test(l)) errors.push(`${d}/${f}:${i + 1}: nazwa wpisana na stałe (użyj cfg_str("launcherName") albo "appName")`);
+    });
+  }
+}
+
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
 console.log(`OK: ${js.length} plików JS, ${box.window.MelinaThemes.length} motywów`);
