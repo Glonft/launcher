@@ -128,10 +128,10 @@ impl App {
     /// Gdy błąd to ban: wylogowuje i pokazuje okno z powodem. Zwraca, czy to był ban.
     fn ban_out(&self, e: &str) -> bool {
         let Some(b) = ban_of(e) else { return false };
+        self.ui.send("ban", b); // najpierw, żeby okno logowania nie mignęło
         if let Ok(st) = self.accounts.logout() {
             self.ui.send("accounts", st);
         }
-        self.ui.send("ban", b);
         true
     }
     /// Sprawdzenie w tle (start launchera, szybkie logowanie Microsoft).
