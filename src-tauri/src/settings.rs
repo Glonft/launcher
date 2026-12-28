@@ -20,6 +20,20 @@ pub fn system_info() -> (f64, f64) {
     (total, (total - 1.5).max(2.0))
 }
 
+/// Język systemu: polski albo (dla każdego innego) angielski.
+fn system_lang() -> &'static str {
+    #[cfg(windows)]
+    let pl = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff == 0x15; // LANG_POLISH
+    #[cfg(not(windows))]
+    let pl = locale_pl(["LC_ALL", "LC_MESSAGES", "LANG"].map(|k| std::env::var(k).unwrap_or_default()));
+    if pl { "pl" } else { "en" }
+}
+/// Zmienne językowe Linuksa w kolejności ważności: liczy się pierwsza niepusta.
+#[cfg(not(windows))]
+fn locale_pl(vars: [String; 3]) -> bool {
+    vars.iter().find(|v| !v.is_empty()).is_some_and(|v| v == "pl" || v.starts_with("pl_"))
+}
+
 fn gb(v: &Value) -> f64 {
     text(v).trim_end_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(0.0)
 }
@@ -71,7 +85,8 @@ impl Settings {
             "afterLaunch": "minimize", "jvmArgs": "", "addons": {},
             "discordRpc": true,        // status na Discordzie – domyślnie włączony
             "discordRpcButton": false, // przycisk z zaproszeniem pod statusem
-            "uiAnim": true, "lang": "pl",
+            // pierwszy start = język systemu; kto ma już zapisane ustawienia, zostaje przy swoim (dotąd domyślnie polski)
+            "uiAnim": true, "lang": if file.exists() { "pl" } else { system_lang() },
             "theme": "server",         // 'server' = wygląd z panelu
             "customThemes": [],
         });
@@ -193,6 +208,21 @@ mod tests {
         assert!(s.set(&json!({ "maxRamGB": 9999 })).is_err());
         assert_eq!(s.get(), o);
         std::fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn jezyk_na_start() {
+        let d = tempdir();
+        let f = d.join("settings.json");
+        assert_eq!(Settings::new(f.clone()).get()["lang"], system_lang()); // pierwszy start
+        std::fs::write(&f, "{}").unwrap();
+        assert_eq!(Settings::new(f.clone()).get()["lang"], "pl"); // dotychczasowy gracz
+        std::fs::write(&f, r#"{"lang":"en"}"#).unwrap();
+        assert_eq!(Settings::new(f).get()["lang"], "en");
+        std::fs::remove_dir_all(d).unwrap();
+        #[cfg(not(windows))]
+        for (vars, pl) in [(["", "", "pl_PL.UTF-8"], true), (["", "", "en_US.UTF-8"], false), (["de_DE", "", "pl_PL"], false), (["", "pl_PL", "en_US"], true), (["", "", ""], false)] {
+            assert_eq!(locale_pl(vars.map(String::from)), pl, "{vars:?}");
+        }
     }
     fn tempdir() -> PathBuf {
         let d = std::env::temp_dir().join(format!("melina-set-{}", uuid::Uuid::new_v4()));

@@ -76,6 +76,10 @@ impl App {
             query_dead: Default::default(), counts: Default::default(), hello_at: Default::default(), skin_lock: Default::default(), ui,
         })
     }
+    /// Język launchera – w tym samym panel wysyła maile do gracza.
+    fn lang(&self) -> &'static str {
+        if self.settings.get()["lang"] == "en" { "en" } else { "pl" }
+    }
     fn game_dir(&self) -> PathBuf {
         self.settings.game_dir()
     }
@@ -683,7 +687,7 @@ impl App {
                     let _ = self.settings.set(&json!({ "lastSeenVersion": VERSION }));
                 }
                 json!({ "appName": cfg_str("appName"), "launcherName": cfg_str("launcherName"), "version": VERSION, "portable": self.updater.kind == Kind::Portable, "info": manifest::public_info(&self.manifest()),
-                    "whatsNew": new, "changelog": changelog::entries(), "uiAnim": set["uiAnim"] != false, "lang": if set["lang"] == "en" { "en" } else { "pl" } })
+                    "whatsNew": new, "changelog": changelog::entries(), "uiAnim": set["uiAnim"] != false, "lang": self.lang() })
             }
             "changelog:get" => json!(changelog::entries()),
             "changelog:seen" => {
@@ -738,11 +742,11 @@ impl App {
                 tauri::async_runtime::spawn(async move { me.prefetch_skin().await });
                 r
             }
-            "accounts:registerServer" => self.accounts.register_server(&s(0), &s(1), &s(2), *arg(a, 3) != false).await?,
+            "accounts:registerServer" => self.accounts.register_server(&s(0), &s(1), &s(2), *arg(a, 3) != false, self.lang()).await?,
             "accounts:confirmServer" => self.accounts.confirm_server(&s(0), &s(1), *arg(a, 2) != false).await?,
-            "accounts:forgot" => self.accounts.forgot(&s(0)).await?,
+            "accounts:forgot" => self.accounts.forgot(&s(0), self.lang()).await?,
             "accounts:myEmail" => self.accounts.my_email().await?,
-            "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,
+            "accounts:changeEmail" => self.accounts.change_email(&s(0), self.lang()).await?,
 
             "skin:get" => {
                 let acc = self.active()?;
