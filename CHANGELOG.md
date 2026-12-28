@@ -8,6 +8,14 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.16.2 – 28.12.2026
+- Szybkie logowanie działa bez hasła także na kontach non-premium
+- Każde konto ma własną galerię zapisanych skinów
+- Rejestracja z kodem wysyłanym na e-mail
+- Krótsze powiadomienie po zapisaniu skina
+- Komunikaty o wymaganej aktualizacji są po angielsku, gdy wybrany jest angielski
+- Folder „skiny” nie jest już widoczny w folderze gry
+
 ## 0.16.1 – 28.12.2026
 - Lista graczy pokazuje główki z tych samych skinów co w grze
 - Komenda skina nie wyświetla się już na kontach z hasłem
