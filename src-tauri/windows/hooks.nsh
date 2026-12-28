@@ -4,6 +4,7 @@
 ;    Odinstalowujemy tamtą wersję (pliki programu i skróty), a dane gracza w %APPDATA% zostają nietknięte.
 ; 2. Zmiana nazwy launchera w panelu: instalator Tauri rozpoznaje programy po nazwie, więc poprzednią
 ;    instalację pod inną nazwą usuwamy sami – inaczej gracz miałby dwa launchery.
+;    Foldery gracza przenosi sam launcher przy pierwszym starcie (src-tauri/src/folders.rs).
 
 !define MELINA_ELECTRON_GUID "3c72c27e-6ef0-59ea-be7e-a221a65e8d43" ; UUID v5 z appId pl.glonft.launcher (electron-builder)
 !define MELINA_KEY "Software\pl.glonft.launcher"

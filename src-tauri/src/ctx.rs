@@ -1,4 +1,5 @@
 //! Wspólny kontekst: wysyłanie zdarzeń do okna, „Anuluj”, klient HTTP i konfiguracja z config.json.
+use crate::folders::{self, Dirs};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -59,12 +60,21 @@ pub fn app_data() -> PathBuf {
         var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config"))).unwrap_or_else(std::env::temp_dir)
     }
 }
-/// Ten sam folder co w wersji Electron – konta, ustawienia i motywy gracza zostają.
+static DIRS: OnceLock<Dirs> = OnceLock::new();
+/// Na samym początku programu: foldery gracza dostają obecną nazwę launchera (patrz folders.rs).
+pub fn init_dirs() {
+    DIRS.get_or_init(|| folders::prepare(&app_data(), cfg_str("dataDirName"), cfg_str("gameDirName"), VERSION));
+}
+fn dirs() -> &'static Dirs {
+    // bez init_dirs (testy) tylko ścieżki, bez ruszania dysku
+    DIRS.get_or_init(|| Dirs { data: app_data().join(cfg_str("dataDirName")), game: app_data().join(cfg_str("gameDirName")) })
+}
+/// Konta, ustawienia, skiny i motywy gracza.
 pub fn user_data() -> PathBuf {
-    app_data().join("MelinaSMP Launcher")
+    dirs().data.clone()
 }
 pub fn default_game_dir() -> PathBuf {
-    app_data().join(cfg_str("gameDirName"))
+    dirs().game.clone()
 }
 
 pub fn http() -> &'static reqwest::Client {

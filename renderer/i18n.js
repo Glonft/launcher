@@ -63,7 +63,7 @@
     'Granat, nocne góry i księżyc': 'Navy, night mountains and the moon', 'Netherrack, lawa i jasne iskry': 'Netherrack, lava and bright sparks',
     'Pływające wyspy i fioletowa pustka': 'Floating islands and a purple void', 'Zielone wzgórza o zmierzchu': 'Green hills at dusk',
     'Dno oceanu, wodorosty i promienie': 'Ocean floor, kelp and light rays', 'Ośnieżone góry i padający śnieg': 'Snowy peaks and falling snow',
-    'Zachód słońca nad wydmami': 'Sunset over the dunes', 'Noc nad Meliną': 'Night over Melina', 'Las': 'Forest', 'Głębiny': 'The Deep',
+    'Zachód słońca nad wydmami': 'Sunset over the dunes', 'Las': 'Forest', 'Głębiny': 'The Deep',
     'Mroźne szczyty': 'Frozen Peaks', 'Pustynia': 'Desert', 'Dostępna aktualizacja launchera': 'Launcher update available',
     'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie': "Couldn't download the update. Click to try again",
     // gracze

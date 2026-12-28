@@ -21,7 +21,7 @@ function take(match, name) {
   return { name, sha512: h.toString('hex'), b64: h.toString('base64'), size: fs.statSync(file).size };
 }
 const setup = take(/setup\.exe$/i, `${slug}-Setup.exe`);
-const portable = take(/^(melinasmp-launcher|.*-Portable)\.exe$/i, `${slug}-Portable.exe`);
+const portable = take(/-Portable\.exe$/i, `${slug}-Portable.exe`);
 const appimage = take(/\.AppImage$/, `${slug}.AppImage`);
 
 const pub = ({ name, sha512, size }) => ({ name, sha512, size });

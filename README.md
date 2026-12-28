@@ -21,13 +21,15 @@ Przy pierwszym uruchomieniu Windows może pokazać „System Windows ochronił t
 Kliknij **Więcej informacji → Uruchom mimo to** (launcher nie jest podpisany certyfikatem).
 Pierwsze uruchomienie trwa dłużej, bo launcher pobiera Javę, NeoForge i około 450 MB modów.
 
-Pliki gry są domyślnie w `%APPDATA%\.melinasmp`. W **⚙ Ustawieniach** zmienisz RAM, rozdzielczość,
+Pliki gry są domyślnie w `%APPDATA%\.<nazwa launchera>` (np. `.steamline`). W **⚙ Ustawieniach** zmienisz RAM, rozdzielczość,
 folder instalacji (z przeniesieniem plików) i zachowanie launchera po starcie gry.
 
 ## Dla admina
 
 - Konfiguracja: `config.json` (adres serwera, URL manifestu, domyślny RAM).
-  Ustawienia gracza są w `%APPDATA%\MelinaSMP Launcher\settings.json`.
+  Ustawienia gracza są w `%APPDATA%\<nazwa launchera>\settings.json`.
+- Nazwę i ikonę zmienia się w panelu (Wygląd launchera). Po nowym wydaniu zmieniają się wszędzie, także w nazwach
+  folderów gracza; konta, ustawienia i światy zostają.
 - Nowa wersja launchera: podbij `version` w `package.json` i zrób push na `main`.
   GitHub Actions zbuduje instalatory i utworzy wydanie `v<wersja>`.
 - Lokalnie (Node 20+, Rust i [wymagania Tauri](https://v2.tauri.app/start/prerequisites/)): `npm install`, potem `npx tauri dev`.

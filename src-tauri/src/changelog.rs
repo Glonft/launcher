@@ -1,10 +1,14 @@
 //! CHANGELOG.md (wkompilowany) → [{ version, date, items }], najnowsze pierwsze.
+use crate::ctx::cfg_str;
 use crate::re;
 use crate::util::newer;
 use serde_json::{json, Value};
 
+/// Starsze wpisy wymieniają serwer dawną nazwą.
+const LEGACY_NAME: &str = "MelinaSMP";
+
 pub fn entries() -> Vec<Value> {
-    parse(include_str!("../../CHANGELOG.md"))
+    parse(&include_str!("../../CHANGELOG.md").replace(LEGACY_NAME, cfg_str("appName")))
 }
 fn parse(t: &str) -> Vec<Value> {
     let t = t.replace("\r\n", "\n");

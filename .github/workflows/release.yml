@@ -99,7 +99,9 @@ jobs:
       - name: Szybki test przed budowaniem
         run: npm test
       - name: Nazwa i ikona launchera z panelu (Wygląd launchera)
-        run: node scripts/fetch-branding.js || echo "::warning::Nie udało się pobrać nazwy/ikony z panelu – zostają domyślne."
+        # Błąd zatrzymuje wydanie: z domyślną nazwą launchery graczy przeniosłyby foldery pod złą nazwę.
+        # Wystarczy uruchomić budowanie jeszcze raz.
+        run: node scripts/fetch-branding.js
       - run: npx tauri icon build/icon.png -o "$RUNNER_TEMP/icons" && cp "$RUNNER_TEMP"/icons/{32x32.png,128x128.png,128x128@2x.png,icon.ico} src-tauri/icons/
       - name: Sprawdź podgląd 3D skina
         run: test -s renderer/vendor/skinview3d.js && grep -q SkinViewer renderer/vendor/skinview3d.js
@@ -110,8 +112,10 @@ jobs:
       - name: Pliki do wydania
         run: |
           mkdir out
+          BIN=$(node -p "require('./src-tauri/tauri.conf.json').mainBinaryName")
           if [ "$RUNNER_OS" = Windows ]; then
-            cp src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/melinasmp-launcher.exe out/
+            cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
+            cp "src-tauri/target/release/$BIN.exe" "out/$BIN-Portable.exe"
           else
             cp src-tauri/target/release/bundle/appimage/*.AppImage out/
             cp build/slug.txt out/slug.txt 2>/dev/null || echo MelinaSMP-Launcher > out/slug.txt

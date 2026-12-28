@@ -3,6 +3,7 @@
 //! Pliki leżą w <gra>/mods-gracza/ (shadery i paczki tekstur w podfolderach), lista w lista.json.
 //! Przed startem gry włączone pozycje są kopiowane z przedrostkiem „gracz-” do mods/, shaderpacks/ albo resourcepacks/.
 use crate::ctx::*;
+use crate::folders::state_file;
 use crate::jar;
 use crate::re;
 use crate::util::*;
@@ -400,7 +401,7 @@ impl PlayerMods {
 
 /// Informacje o modach z paczki (nazwa, wersja, modId) – z pamięcią podręczną po hashu.
 pub fn pack_mod_info(dir: &Path, m: &Value) -> Vec<Value> {
-    let cache_file = dir.join(".melinasmp-modids.json");
+    let cache_file = state_file(dir, "modids.json");
     let cache = read_json(&cache_file).unwrap_or(Value::Null);
     let mut next = Obj::new();
     let mut out = vec![];
@@ -443,7 +444,7 @@ pub fn pack_mod_ids(dir: &Path, m: &Value) -> HashSet<String> {
 /// Najpierw z adresu pliku, resztę po SHA-1 jednym zapytaniem; wynik zapamiętany dla wersji paczki.
 pub async fn pack_projects(dir: &Path, m: &Value) -> Vec<String> {
     let Some(files) = m["files"].as_array() else { return vec![] };
-    let cache_file = dir.join(".melinasmp-packprojects.json");
+    let cache_file = state_file(dir, "packprojects.json");
     let key = format!("{}|{}", text(&m["version"]), files.len());
     if let Some(c) = read_json(&cache_file).filter(|c| c["key"] == *key && c["ids"].is_array()) {
         return arr(&c["ids"]).iter().map(text).collect();
@@ -472,10 +473,10 @@ pub async fn pack_projects(dir: &Path, m: &Value) -> Vec<String> {
     ids
 }
 
-/// Ikona moda jako data: URL, zapamiętana w <gra>/.melinasmp-icons/. Brak ikony = pusty plik.
+/// Ikona moda jako data: URL, zapamiętana w <gra>/.launcher-icons/. Brak ikony = pusty plik.
 pub fn jar_icon(dir: &Path, file: &str, sha1: &str) -> Option<String> {
     let key = if is_sha1(sha1) { sha1.into() } else { safe_name(file) };
-    let cache = dir.join(".melinasmp-icons").join(format!("{key}.png"));
+    let cache = state_file(dir, "icons").join(format!("{key}.png"));
     let png = match std::fs::read(&cache) {
         Ok(b) => b,
         Err(_) => {

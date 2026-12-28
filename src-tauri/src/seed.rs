@@ -1,8 +1,9 @@
 //! Duże pliki „startowe” z dodatków (np. teren Distant Horizons przygotowany przez admina).
-//!  - gra je zmienia, więc pamiętamy tylko, którą wersję od admina już wgraliśmy (.melinasmp-seed.json),
+//!  - gra je zmienia, więc pamiętamy tylko, którą wersję od admina już wgraliśmy (.launcher-seed.json),
 //!  - pobierają się w tle, z wznawianiem; wgrywane są przy następnym starcie gry,
 //!  - przed podmianą robimy kopię danych gracza (<plik>.kopia); wyłączenie dodatku nie kasuje danych gracza.
 use crate::ctx::*;
+use crate::folders::state_file;
 use crate::util::*;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
-const STATE: &str = ".melinasmp-seed.json";
+const STATE: &str = "seed.json";
 const MARGIN: u64 = 300 * 1024 * 1024;
 
 pub struct Seed {
@@ -63,7 +64,7 @@ pub fn files(groups: &[&Value], dir: &Path) -> Res<Vec<Seed>> {
 
 /// Przed startem gry: wgrywa w pełni pobrane nowe wersje. Zwraca to, co trzeba jeszcze pobrać.
 pub fn apply_ready(seeds: Vec<Seed>, dir: &Path, ui: &Ui) -> Res<Vec<Seed>> {
-    let file = dir.join(STATE);
+    let file = state_file(dir, STATE);
     let mut state = read_json(&file).filter(Value::is_object).unwrap_or_else(|| json!({}));
     let mut todo = vec![];
     for f in seeds {

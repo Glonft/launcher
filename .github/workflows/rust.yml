@@ -49,20 +49,22 @@ jobs:
         env:
           MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
         run: cd src-tauri && cargo test --release --lib
+      - run: mkdir out && cp build/slug.txt out/slug.txt 2>/dev/null || echo MelinaSMP-Launcher > out/slug.txt
       - name: Drugi instalator pod inną nazwą (test zmiany nazwy w panelu)
         if: runner.os == 'Windows'
         env:
           MINESKIN_KEY: ${{ secrets.MINESKIN_KEY }}
         run: |
-          mkdir -p out inna
+          mkdir inna
           cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
           rm src-tauri/target/release/bundle/nsis/*-setup.exe
-          npx tauri bundle --bundles nsis --config '{"productName":"Inna Nazwa"}'
+          BIN=$(node -p "require('./src-tauri/tauri.conf.json').mainBinaryName")
+          mv "src-tauri/target/release/$BIN.exe" "out/$BIN-Portable.exe"
+          BRANDING_NAME='Inna Nazwa' node scripts/fetch-branding.js
+          npx tauri build --bundles nsis
           cp src-tauri/target/release/bundle/nsis/*-setup.exe inna/inna-setup.exe
-          cp src-tauri/target/release/melinasmp-launcher.exe out/
       - if: runner.os == 'Linux'
-        run: mkdir -p out && cp src-tauri/target/release/bundle/appimage/*.AppImage out/
-      - run: cp build/slug.txt out/slug.txt 2>/dev/null || echo MelinaSMP-Launcher > out/slug.txt
+        run: cp src-tauri/target/release/bundle/appimage/*.AppImage out/
       - uses: actions/upload-artifact@v4
         with: { name: 'czesc-${{ matrix.bundle }}', path: out, retention-days: 3 }
       - uses: actions/upload-artifact@v4

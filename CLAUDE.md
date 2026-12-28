@@ -23,7 +23,9 @@ teksty i komentarze też są po polsku. **To repo jest publiczne.**
   Bez moda, od Minecrafta 1.20.3. Po zmianie: `gradle -p agent jar` (podmienia `src-tauri/resources/skiny.jar`).
 - `main.js`, `preload.js`, `src/` – dawna wersja Electron. Wydania z niej nie powstają, ale `npm test`
   i skrypty nadal korzystają z części tych plików. Nie usuwaj ich bez zgody właściciela.
-- `config.json` – adres serwera i manifestu.
+- `config.json` – adres serwera i manifestu oraz domyślne nazwy. Przy wydaniu nazwy podmienia `scripts/fetch-branding.js`
+  na tę z panelu, więc w kodzie nie wpisuj „MelinaSMP” na stałe (pilnuje tego `npm test`). Okno, program i foldery
+  gracza mają nazwę launchera; foldery przenosi `src-tauri/src/folders.rs`.
 - `scripts/` – testy, opis wydania, nazwa i ikona z panelu, pliki wydania.
 
 ## Testy
@@ -48,7 +50,7 @@ dopisuje changelog i commituje (`scripts/bump-release.js`), więc przed pracą z
 Push ze zmianą `package.json` buduje wydanie, a **zainstalowane launchery graczy same się na nie zaktualizują**.
 Po pushu sprawdź w Actions, czy build się udał.
 
-Nie zmieniaj bez potrzeby: identyfikatora aplikacji, folderu danych gracza i formatu plików aktualizacji
+Nie zmieniaj bez potrzeby: identyfikatora aplikacji, znacznika `.launcher.json` i dawnych nazw w `folders.rs` oraz formatu plików aktualizacji
 (`scripts/release-files.js`, `src-tauri/src/updater.rs`) – starsze instalacje przestałyby się aktualizować.
 
 ## Powiązane repo
