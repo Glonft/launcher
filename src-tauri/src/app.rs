@@ -705,13 +705,13 @@ impl App {
                 self.accounts.add_microsoft(&code).await?
             }
             "accounts:select" => {
-                let r = self.accounts.select(&s(0))?;
+                let r = self.accounts.select(&s(0)).await?;
                 let me = self.clone();
                 tauri::async_runtime::spawn(async move { me.prefetch_skin().await });
                 r
             }
-            "accounts:remove" => self.accounts.remove(&s(0))?,
-            "accounts:logout" => self.accounts.logout().await?,
+            "accounts:remove" => self.accounts.remove(&s(0)).await?,
+            "accounts:logout" => self.accounts.logout()?,
             "accounts:loginServer" => {
                 let r = self.accounts.login_server(&s(0), &s(1), *arg(a, 2) != false).await?;
                 let me = self.clone();

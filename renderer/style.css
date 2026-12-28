@@ -629,7 +629,7 @@ body:not(.login-only) .overlay.login { background: var(--overlay); backdrop-filt
 .lv .error:empty { display: none; }
 button.loading { position: relative; color: transparent !important; }
 button.loading::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2.5px solid var(--on-accent); border-right-color: transparent; animation: spin .7s linear infinite; }
-.ms-btn.loading::after { border-color: var(--text); border-right-color: transparent; }
+.ms-btn.loading::after, .rem-pick.loading::after { border-color: var(--text); border-right-color: transparent; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Gracze: główka skina, pod nią nick */

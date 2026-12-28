@@ -923,11 +923,16 @@ function showRemembered(r) {
   if (!on) return;
   $('rem-name').textContent = r.name;
   $('rem-img').style.backgroundImage = `url("${accountHead(r)}")`;
-  $('rem-pick').onclick = async () => {
-    if (r.type === 'microsoft') { try { renderAccounts(await L.selectAccount(r.id)); } catch (e) { $('login-error').textContent = cleanErr(e); } return; }
-    $('nick').value = r.name;
-    $('login-pass').focus();
-  };
+  $('rem-pick').onclick = () => busy($('rem-pick'), async () => {
+    $('login-error').textContent = ''; // np. po zamkniętym oknie Microsoftu
+    try { renderAccounts(await L.selectAccount(r.id)); } catch (e) {
+      $('login-error').textContent = cleanErr(e);
+      if (r.type === 'microsoft') return;
+      // sesja wygasła: nick jest już wpisany, wystarczy hasło
+      $('nick').value = r.name;
+      $('login-pass').focus();
+    }
+  });
   $('rem-x').onclick = async () => {
     const st = await L.removeAccount(r.id);
     if ($('nick').value === r.name) $('nick').value = '';

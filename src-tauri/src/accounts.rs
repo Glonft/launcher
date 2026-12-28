@@ -241,7 +241,7 @@ impl Accounts {
                 };
                 match r {
                     Err(e) if e.contains("wygasła") => {
-                        let _ = self.logout().await;
+                        let _ = self.expire(&text(&a["id"]));
                         Err(RELOGIN.into())
                     }
                     r => r.map(Some),
@@ -257,7 +257,19 @@ impl Accounts {
 
     // ---------- lista kont ----------
 
-    pub fn select(&self, id: &str) -> Res<Value> {
+    /// Szybkie logowanie na zapamiętane konto. Sesję konta z hasłem najpierw sprawdza serwer: gdy wygasła
+    /// (60 dni albo zmiana hasła), trzeba podać hasło. Bez połączenia wpuszcza, tak jak przy starcie launchera.
+    pub async fn select(&self, id: &str) -> Res<Value> {
+        if let Some(a) = self.read().by_id(Some(id)).filter(|a| a["type"] == "melina" && truthy(&a["token"])) {
+            let r = match self.server_token(a) {
+                Ok(t) => self.api("me", json!({ "token": t })).await,
+                Err(e) => Err(e),
+            };
+            if r.is_err_and(|e| e.contains("wygasła")) {
+                self.expire(id)?;
+                return Err(RELOGIN.into());
+            }
+        }
         self.update(|d| {
             let a = d.by_id(Some(id)).ok_or("Nie ma takiego konta.")?;
             if a["type"] == "melina" && !truthy(&a["token"]) {
@@ -268,33 +280,41 @@ impl Accounts {
             Ok(())
         })
     }
-    /// „Wyloguj”: konta zostają zapamiętane, ale launcher wraca do ekranu logowania.
-    pub async fn logout(&self) -> Res<Value> {
-        let mut token = None;
-        let st = self.update(|d| {
-            let id = d.active.clone();
-            if let Some(a) = d.list.iter_mut().find(|a| id.is_some() && a["id"].as_str() == id.as_deref() && a["type"] == "melina") {
-                token = self.server_token(a).ok();
+    /// „Wyloguj”: launcher wraca do ekranu logowania, a konto zostaje zapamiętane razem z sesją, żeby szybkie
+    /// logowanie działało bez hasła (tak samo jak konto Microsoft). Sesję kończy dopiero `remove`.
+    pub fn logout(&self) -> Res<Value> {
+        self.update(|d| {
+            d.logged_out = true;
+            Ok(())
+        })
+    }
+    /// Sesja konta serwera wygasła: konto zostaje na ekranie logowania, ale wymaga hasła.
+    fn expire(&self, id: &str) -> Res<Value> {
+        self.update(|d| {
+            if let Some(a) = d.list.iter_mut().find(|a| a["id"] == id) {
                 a["token"] = Value::Null;
             }
             d.logged_out = true;
             Ok(())
-        })?;
-        if let Some(t) = token.filter(|_| !self.auth_url.is_empty()) {
-            // token unieważniamy też na serwerze, w tle
-            let req = http().post(format!("{}/api/auth/logout", self.auth_url)).json(&json!({ "token": t })).timeout(Duration::from_secs(12)).send();
-            tokio::spawn(req);
-        }
-        Ok(st)
+        })
     }
-    pub fn remove(&self, id: &str) -> Res<Value> {
-        self.update(|d| {
+    /// „Zapomnij to konto”: usuwa je z launchera i unieważnia jego sesję na serwerze.
+    pub async fn remove(&self, id: &str) -> Res<Value> {
+        let mut token = None;
+        let st = self.update(|d| {
+            token = d.by_id(Some(id)).filter(|a| a["type"] == "melina").and_then(|a| self.server_token(a).ok());
             d.list.retain(|a| a["id"] != id);
             if d.active.as_deref() == Some(id) {
                 d.active = d.list.first().and_then(|a| a["id"].as_str()).map(Into::into);
             }
             Ok(())
-        })
+        })?;
+        if let Some(t) = token.filter(|_| !self.auth_url.is_empty()) {
+            // w tle, żeby nie czekać na odpowiedź
+            let req = http().post(format!("{}/api/auth/logout", self.auth_url)).json(&json!({ "token": t })).timeout(Duration::from_secs(12)).send();
+            tokio::spawn(req);
+        }
+        Ok(st)
     }
     pub fn add_offline(&self, name: &str) -> Res<Value> {
         let name = name.trim();
@@ -386,22 +406,72 @@ pub fn offline_auth(name: &str) -> LaunchAuth {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn konta_z_electrona() {
+    #[tokio::test]
+    async fn konta_z_electrona() {
         let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("accounts.json"), r#"{"active":"melina:ala","list":[{"id":"offline:jan","type":"offline","name":"Jan"},{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t","tokenEnc":false}]}"#).unwrap();
         let a = Accounts::new(d.clone(), "");
         assert_eq!(a.state()["active"], json!({ "id": "melina:ala", "type": "melina", "name": "Ala" }));
-        a.select("offline:jan").unwrap();
-        assert!(a.select("offline:x").is_err());
+        a.select("offline:jan").await.unwrap();
+        assert!(a.select("offline:x").await.is_err());
         assert!(a.add_offline("z").is_err());
         assert_eq!(a.add_offline(" Ola_1 ").unwrap()["active"]["id"], "offline:ola_1");
-        assert_eq!(a.remove("offline:ola_1").unwrap()["active"]["id"], "offline:jan");
-        a.select("melina:ala").unwrap();
-        let st = tokio::runtime::Runtime::new().unwrap().block_on(a.logout()).unwrap();
+        assert_eq!(a.remove("offline:ola_1").await.unwrap()["active"]["id"], "offline:jan");
+        a.select("melina:ala").await.unwrap();
+        let st = a.logout().unwrap();
         assert_eq!((&st["active"], &st["remembered"]["name"]), (&Value::Null, &json!("Ala")));
-        assert!(a.select("melina:ala").is_err()); // po wylogowaniu trzeba podać hasło
+        assert_eq!(a.select("melina:ala").await.unwrap()["active"]["name"], "Ala"); // szybkie logowanie bez hasła
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    /// Udaje panel: odpowiada po kolei podanymi odpowiedziami, zwraca odebrane zapytania.
+    fn panel(answers: Vec<(&'static str, &'static str)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            answers.into_iter().map(|(status, body)| {
+                let (mut c, _) = l.accept().unwrap();
+                let (mut got, mut buf) = (String::new(), [0u8; 4096]);
+                while !got.ends_with('}') {
+                    let n = c.read(&mut buf).unwrap();
+                    assert!(n > 0, "urwane zapytanie: {got}");
+                    got += &String::from_utf8_lossy(&buf[..n]);
+                }
+                write!(c, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                got
+            }).collect()
+        });
+        (url, h)
+    }
+    #[tokio::test]
+    async fn szybkie_logowanie() {
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let saved = r#"{"active":"melina:ala","list":[{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t1","tokenEnc":false}]}"#;
+        std::fs::write(d.join("accounts.json"), saved).unwrap();
+        let (url, h) = panel(vec![("200 OK", r#"{"email":"a@b.pl"}"#), ("401 Unauthorized", r#"{"error":"Sesja wygasła – zaloguj się ponownie."}"#)]);
+        let a = Accounts::new(d.clone(), &url);
+        a.logout().unwrap();
+        assert_eq!(a.select("melina:ala").await.unwrap()["active"]["name"], "Ala");
+        a.logout().unwrap();
+        assert_eq!(a.select("melina:ala").await.unwrap_err(), RELOGIN); // sesja wygasła na serwerze
+        let st = a.state();
+        assert_eq!((&st["active"], &st["remembered"]["name"]), (&Value::Null, &json!("Ala")));
+        assert!(a.select("melina:ala").await.unwrap_err().contains("Podaj hasło")); // bez pytania serwera
+        let got = h.join().unwrap();
+        assert!(got.iter().all(|r| r.starts_with("POST /api/auth/me ") && r.contains("\"t1\"")), "{got:?}");
+
+        // panel nie odpowiada: wpuszcza; zapomnienie konta unieważnia sesję na serwerze
+        std::fs::write(d.join("accounts.json"), saved).unwrap();
+        let a = Accounts::new(d.clone(), &url);
+        a.logout().unwrap();
+        assert_eq!(a.select("melina:ala").await.unwrap()["active"]["name"], "Ala");
+        let (url, h) = panel(vec![("200 OK", "{}")]);
+        let a = Accounts::new(d.clone(), &url);
+        assert_eq!(a.remove("melina:ala").await.unwrap()["list"], json!([]));
+        let got = tokio::task::spawn_blocking(|| h.join().unwrap()).await.unwrap();
+        assert!(got[0].starts_with("POST /api/auth/logout ") && got[0].contains("\"t1\""), "{got:?}");
         std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
