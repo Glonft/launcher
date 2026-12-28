@@ -670,7 +670,8 @@ impl App {
         let win = &self.handle;
         Ok(match ch {
             "app:get" => {
-                // „Co nowego”: zmiany od ostatnio widzianej wersji (raz po aktualizacji)
+                // „Co nowego”: zmiany od ostatnio widzianej wersji (raz po aktualizacji).
+                // Gdy są, wersję zapisuje dopiero changelog:seen – okno czeka na zalogowanie.
                 let set = self.settings.get();
                 let new = match set["lastSeenVersion"].as_str() {
                     Some(seen) if newer(VERSION, seen) => changelog::between(seen, VERSION),
@@ -678,13 +679,17 @@ impl App {
                     None if !arr(&self.accounts.state()["list"]).is_empty() => changelog::entries().into_iter().filter(|e| e["version"] == VERSION).collect(),
                     None => vec![],
                 };
-                if set["lastSeenVersion"] != VERSION {
+                if new.is_empty() && set["lastSeenVersion"] != VERSION {
                     let _ = self.settings.set(&json!({ "lastSeenVersion": VERSION }));
                 }
                 json!({ "appName": cfg_str("appName"), "version": VERSION, "portable": self.updater.kind == Kind::Portable, "info": manifest::public_info(&self.manifest()),
                     "whatsNew": new, "changelog": changelog::entries(), "uiAnim": set["uiAnim"] != false, "lang": if set["lang"] == "en" { "en" } else { "pl" } })
             }
             "changelog:get" => json!(changelog::entries()),
+            "changelog:seen" => {
+                self.settings.set(&json!({ "lastSeenVersion": VERSION }))?;
+                Value::Null
+            }
             "info:refresh" => {
                 let m = manifest::fetch(&self.game_dir(), &self.ui, true).await.unwrap_or(Value::Null);
                 self.update_presence(); // świeży manifest = może nowe Application ID / zaproszenie

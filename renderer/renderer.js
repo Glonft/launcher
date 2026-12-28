@@ -893,8 +893,9 @@ function renderAccounts(state) {
   if (changed) forgetSkin(a);
   updatePlayButton();
   showRemembered(state.remembered);
-  if (!a) { openAddAccount(true); return; }
+  if (!a) { hideNews(); openAddAccount(true); return; }
   closeAddAccount();
+  showNews();
   paintHeads();
   if (changed && page === 'skin') openSkin(); // logowanie na otwartej stronie skina
   // skin non-premium jest na dysku, więc główka jest dobra od razu; premium odświeży się razem ze skinem
@@ -1956,7 +1957,16 @@ function showChanges(title, entries) {
   }
   $('changes').classList.remove('hidden');
 }
-$('btn-changes-close').onclick = () => $('changes').classList.add('hidden');
+$('btn-changes-close').onclick = () => { whatsNew = null; $('changes').classList.add('hidden'); };
+
+// „Co nowego” po aktualizacji: nigdy pod oknem logowania – czeka, aż ktoś się zaloguje.
+let whatsNew = null; // { title, entries }
+function showNews() {
+  if (!whatsNew || !$('changes').classList.contains('hidden')) return;
+  showChanges(whatsNew.title, whatsNew.entries);
+  if (L.changesSeen) L.changesSeen().catch(() => {}); // dopiero teraz: zamknięcie launchera przed zalogowaniem nie gubi zmian
+}
+function hideNews() { $('changes').classList.add('hidden'); }
 
 // ---------- start ----------
 /** Zdejmuje zasłonę startową, gdy ikona i tło są już na ekranie (najpóźniej po 3 s). */
@@ -1981,7 +1991,7 @@ async function init() {
   // Pierwszy start: wygląd serwera dopiero się pobiera, więc zamiast domyślnego pokazujemy zasłonę.
   const known = !!(a.info && a.info.appearance);
   if (known) uncover();
-  if (a.whatsNew && a.whatsNew.length) showChanges(`Co nowego w wersji ${a.version}`, a.whatsNew);
+  if (a.whatsNew && a.whatsNew.length) whatsNew = { title: `Co nowego w wersji ${a.version}`, entries: a.whatsNew }; // pokaże je renderAccounts
   renderAccounts(await L.getAccounts());
   showUpdate(await L.getUpdate());
   const slow = setTimeout(uncover, 8000); // wolny internet – nie czekamy w nieskończoność
