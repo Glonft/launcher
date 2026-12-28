@@ -1013,3 +1013,12 @@ body.no-anim .ask-overlay, body.no-anim .ask-box { transition: none; }
 .ask-box button:focus-visible { outline: none; box-shadow: none; }
 /* wersja Rust na Linuksie: WebKitGTK rysuje listy wyboru systemowo (białe tło) – klasę dodaje src-tauri/src/bridge.js */
 .webkitgtk select { -webkit-appearance: none; appearance: none; }
+
+/* ban */
+.ban-overlay { z-index: 60; background: rgba(0, 0, 0, .5); backdrop-filter: blur(8px); }
+.ban-panel { padding: 24px 26px 22px; }
+.ban-ico { display: inline-flex; padding: 12px; border-radius: 50%; margin-bottom: 10px; color: var(--err); background: color-mix(in srgb, var(--err) 16%, transparent); }
+.ban-box { margin: 14px 0; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .05); text-align: left; display: flex; flex-direction: column; gap: 10px; }
+.ban-box dt { color: var(--muted); font-size: 12px; }
+.ban-box dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.ban-panel .primary-sm { width: 100%; margin-top: 14px; }

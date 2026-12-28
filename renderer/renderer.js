@@ -1116,6 +1116,16 @@ $('btn-logout').onclick = async () => {
   renderAccounts(await L.logout());
 };
 L.on('accounts', (st) => renderAccounts(st));
+/** Okno bana. Launcher już wylogował gracza, więc pod spodem jest ekran logowania. */
+L.on('ban', (b) => {
+  $('ban-info').textContent = b.ip ? 'Ten ban obejmuje Twój adres IP. Nie możesz logować się ani grać na tym serwerze.' : 'Nie możesz logować się ani grać na tym serwerze.';
+  $('ban-reason').textContent = b.reason || '';
+  $('ban-reason-row').classList.toggle('hidden', !b.reason);
+  $('ban-until').textContent = b.until ? new Date(b.until).toLocaleString(I18N.get() === 'en' ? 'en-GB' : 'pl-PL', { dateStyle: 'long', timeStyle: 'short' }) : 'Ban na stałe';
+  $('ban').classList.remove('hidden');
+  $('btn-ban-close').focus();
+});
+$('btn-ban-close').onclick = () => $('ban').classList.add('hidden');
 $('btn-ms').onclick = () => busy($('btn-ms'), async () => {
   $('login-error').textContent = '';
   try { renderAccounts(await L.addMicrosoft()); } catch (e) { $('login-error').textContent = 'Logowanie nieudane: ' + cleanErr(e); }
@@ -2368,6 +2378,7 @@ for (const [id, close] of Object.entries(OVERLAY_CLOSE)) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (!$('ban').classList.contains('hidden')) { e.preventDefault(); $('btn-ban-close').click(); return; }
   if (editing) { e.preventDefault(); closeSkinEdit(); return; }
   if (!$('forgot-layer').classList.contains('hidden')) { e.preventDefault(); loginView(layerBase || 'login'); return; }
   if (!$('lv-confirm').classList.contains('hidden') && !$('add-account').classList.contains('hidden')) { e.preventDefault(); loginView('register'); return; }

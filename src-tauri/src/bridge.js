@@ -25,7 +25,7 @@
     getUpdate: 'update:get', checkUpdate: 'update:check', installUpdate: 'update:install', startUpdate: 'update:start', laterUpdate: 'update:later', showUpdateFile: 'update:showFile',
   };
   for (const [k, ch] of Object.entries(names)) api[k] = (...a) => call(ch, ...a);
-  const EVENTS = ['log', 'progress', 'state', 'error', 'info', 'update', 'seed', 'zoom', 'winstate', 'accounts', 'dir:progress'];
+  const EVENTS = ['log', 'progress', 'state', 'error', 'info', 'update', 'seed', 'zoom', 'winstate', 'accounts', 'ban', 'dir:progress'];
   api.on = (ch, cb) => { if (EVENTS.includes(ch)) T.event.listen(ch, (e) => cb(e.payload)); };
   Object.defineProperty(window, 'launcher', { value: Object.freeze(api) });
 

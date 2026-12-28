@@ -32,6 +32,13 @@ pub struct LaunchAuth {
 
 pub const RELOGIN: &str = "Sesja wygasła. Zaloguj się ponownie.";
 
+/// Przed tym w błędzie stoi JSON bana z panelu: { reason, until, ip }. Okno z powodem pokazuje `App::ban_out`.
+const BAN: &str = "BAN:";
+/// Ban z treści błędu (None = zwykły błąd).
+pub fn ban_of(e: &str) -> Option<Value> {
+    serde_json::from_str(e.strip_prefix(BAN)?).ok()
+}
+
 struct Data {
     active: Option<String>,
     logged_out: bool,
@@ -55,6 +62,9 @@ fn public(a: Option<&Value>) -> Value {
 fn ok(status: u16, j: Value) -> Res<Value> {
     if (200..300).contains(&status) {
         return Ok(j);
+    }
+    if j["ban"].is_object() {
+        return Err(format!("{BAN}{}", j["ban"]));
     }
     Err(j["error"].as_str().map(Into::into).unwrap_or_else(|| format!("Błąd serwera logowania ({status}).")))
 }
@@ -251,7 +261,7 @@ impl Accounts {
                     Err(e) => Err(e),
                 };
                 match r {
-                    Err(e) if e.contains("wygasła") => {
+                    Err(e) if ban_of(&e).is_none() && e.contains("wygasła") => {
                         let _ = self.expire(&a);
                         Err(RELOGIN.into())
                     }
@@ -266,6 +276,27 @@ impl Accounts {
         }
     }
 
+    /// Czy aktywne konto (albo ten adres IP) ma bana. Inne błędy pomijamy: brak połączenia i starszy panel nie blokują gry.
+    pub async fn check_ban(&self) -> Res<()> {
+        let Some(a) = self.active_raw().filter(|_| !self.auth_url.is_empty()) else { return Ok(()) };
+        let r = match a["type"].as_str() {
+            Some("melina") => match self.server_token(&a) {
+                Ok(t) => self.api("ban", json!({ "token": t })).await,
+                Err(e) => Err(e),
+            },
+            Some("microsoft") => match self.ms_session(&a).await {
+                Ok(s) => self.api("ban", json!({ "mcToken": s.token })).await,
+                Err(e) => Err(e),
+            },
+            _ => return Ok(()),
+        };
+        // w trakcie zapytania gracz mógł przełączyć się na inne konto
+        match r {
+            Err(e) if ban_of(&e).is_some() && self.active_raw().is_some_and(|b| b["id"] == a["id"]) => Err(e),
+            _ => Ok(()),
+        }
+    }
+
     // ---------- lista kont ----------
 
     /// Szybkie logowanie na zapamiętane konto. Sesję konta z hasłem najpierw sprawdza serwer: gdy wygasła
@@ -276,9 +307,13 @@ impl Accounts {
                 Ok(t) => self.api("me", json!({ "token": t })).await,
                 Err(e) => Err(e),
             };
-            if r.is_err_and(|e| e.contains("wygasła")) {
-                self.expire(&a)?;
-                return Err(RELOGIN.into());
+            match r {
+                Err(e) if ban_of(&e).is_some() => return Err(e),
+                Err(e) if e.contains("wygasła") => {
+                    self.expire(&a)?;
+                    return Err(RELOGIN.into());
+                }
+                _ => {}
             }
         }
         self.update(|d| {
@@ -497,6 +532,26 @@ mod tests {
         assert_eq!(a.remove("melina:ala").await.unwrap()["list"], json!([]));
         let got = tokio::task::spawn_blocking(|| h.join().unwrap()).await.unwrap();
         assert!(got[0].starts_with("POST /api/auth/logout ") && got[0].contains("\"t1\""), "{got:?}");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+    #[tokio::test]
+    async fn ban() {
+        const BANNED: &str = r#"{"error":"Masz bana wygasła","code":"banned","ban":{"reason":"Spam","until":null,"ip":false}}"#;
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("accounts.json"), r#"{"active":"melina:ala","list":[{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t1","tokenEnc":false}]}"#).unwrap();
+        let (url, h) = panel(vec![("403 Forbidden", BANNED), ("404 Not Found", r#"{"error":"Nie ma takiej funkcji."}"#), ("403 Forbidden", BANNED), ("403 Forbidden", BANNED), ("403 Forbidden", BANNED)]);
+        let a = Accounts::new(d.clone(), &url);
+        assert_eq!(ban_of(&a.check_ban().await.unwrap_err()).unwrap()["reason"], "Spam");
+        a.check_ban().await.unwrap(); // starszy panel nie zna tego pytania
+        assert!(ban_of(&a.game_ticket().await.unwrap_err()).is_some());
+        a.logout().unwrap();
+        assert!(ban_of(&a.select("melina:ala").await.unwrap_err()).is_some());
+        assert_eq!(a.state()["active"], Value::Null);
+        assert!(ban_of(&a.login_server("Ala", "haslo1234", true).await.unwrap_err()).is_some());
+        a.check_ban().await.unwrap(); // nikt nie jest zalogowany: bez pytania
+        assert!(h.join().unwrap()[0].starts_with("POST /api/auth/ban "));
+        assert_eq!(ban_of("Błąd"), None);
         std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
