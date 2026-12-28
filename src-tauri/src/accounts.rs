@@ -199,8 +199,12 @@ impl Accounts {
     }
     fn save_server(&self, r: &Value, remember: bool) -> Res<Value> {
         let (Some(nick), Some(token)) = (r["nick"].as_str(), r["token"].as_str()) else { return Err("Błąd serwera logowania (pusta odpowiedź).".into()) };
+        let id = format!("melina:{}", nick.to_lowercase());
+        let old = self.read().by_id(Some(&id)).and_then(|a| self.server_token(a).ok()).filter(|t| t != token);
         let (token, enc) = self.vault.encrypt(token);
-        self.upsert(json!({ "id": format!("melina:{}", nick.to_lowercase()), "type": "melina", "name": nick, "remember": remember, "token": token, "tokenEnc": enc }))
+        let st = self.upsert(json!({ "id": id, "type": "melina", "name": nick, "remember": remember, "token": token, "tokenEnc": enc }))?;
+        self.revoke(old); // zapamiętana sesja, zastąpiona logowaniem hasłem
+        Ok(st)
     }
     pub async fn login_server(&self, nick: &str, password: &str, remember: bool) -> Res<Value> {
         self.save_server(&self.api("login", json!({ "nick": nick, "password": password })).await?, remember)
@@ -248,7 +252,7 @@ impl Accounts {
                 };
                 match r {
                     Err(e) if e.contains("wygasła") => {
-                        let _ = self.expire(&text(&a["id"]));
+                        let _ = self.expire(&a);
                         Err(RELOGIN.into())
                     }
                     r => r.map(Some),
@@ -267,13 +271,13 @@ impl Accounts {
     /// Szybkie logowanie na zapamiętane konto. Sesję konta z hasłem najpierw sprawdza serwer: gdy wygasła
     /// (60 dni albo zmiana hasła), trzeba podać hasło. Bez połączenia wpuszcza, tak jak przy starcie launchera.
     pub async fn select(&self, id: &str) -> Res<Value> {
-        if let Some(a) = self.read().by_id(Some(id)).filter(|a| a["type"] == "melina" && truthy(&a["token"])) {
-            let r = match self.server_token(a) {
+        if let Some(a) = self.read().by_id(Some(id)).filter(|a| a["type"] == "melina" && truthy(&a["token"])).cloned() {
+            let r = match self.server_token(&a) {
                 Ok(t) => self.api("me", json!({ "token": t })).await,
                 Err(e) => Err(e),
             };
             if r.is_err_and(|e| e.contains("wygasła")) {
-                self.expire(id)?;
+                self.expire(&a)?;
                 return Err(RELOGIN.into());
             }
         }
@@ -295,15 +299,24 @@ impl Accounts {
             Ok(())
         })
     }
-    /// Sesja konta serwera wygasła: konto zostaje na ekranie logowania, ale wymaga hasła.
-    fn expire(&self, id: &str) -> Res<Value> {
+    /// Sesja konta serwera `old` wygasła: konto zostaje na ekranie logowania, ale wymaga hasła.
+    /// Gdy w trakcie zapytania gracz zalogował się od nowa albo na inne konto, tamto logowanie zostaje.
+    fn expire(&self, old: &Value) -> Res<Value> {
         self.update(|d| {
-            if let Some(a) = d.list.iter_mut().find(|a| a["id"] == id) {
+            let active = d.active.as_deref() == old["id"].as_str();
+            if let Some(a) = d.list.iter_mut().find(|a| a["id"] == old["id"] && a["token"] == old["token"]) {
                 a["token"] = Value::Null;
+                d.logged_out |= active;
             }
-            d.logged_out = true;
             Ok(())
         })
+    }
+    /// Unieważnia sesję na serwerze, w tle.
+    fn revoke(&self, token: Option<String>) {
+        if let Some(t) = token.filter(|_| !self.auth_url.is_empty()) {
+            let req = http().post(format!("{}/api/auth/logout", self.auth_url)).json(&json!({ "token": t })).timeout(Duration::from_secs(12)).send();
+            tokio::spawn(req);
+        }
     }
     /// „Zapomnij to konto”: usuwa je z launchera i unieważnia jego sesję na serwerze.
     pub async fn remove(&self, id: &str) -> Res<Value> {
@@ -316,11 +329,7 @@ impl Accounts {
             }
             Ok(())
         })?;
-        if let Some(t) = token.filter(|_| !self.auth_url.is_empty()) {
-            // w tle, żeby nie czekać na odpowiedź
-            let req = http().post(format!("{}/api/auth/logout", self.auth_url)).json(&json!({ "token": t })).timeout(Duration::from_secs(12)).send();
-            tokio::spawn(req);
-        }
+        self.revoke(token);
         Ok(st)
     }
     pub fn add_offline(&self, name: &str) -> Res<Value> {
@@ -466,6 +475,14 @@ mod tests {
         assert!(a.select("melina:ala").await.unwrap_err().contains("Podaj hasło")); // bez pytania serwera
         let got = h.join().unwrap();
         assert!(got.iter().all(|r| r.starts_with("POST /api/auth/me ") && r.contains("\"t1\"")), "{got:?}");
+
+        // spóźniona odpowiedź „wygasła” nie psuje nowszego logowania
+        let stale = json!({ "id": "melina:ala", "token": "t1" });
+        std::fs::write(d.join("accounts.json"), saved.replace("t1", "t2")).unwrap();
+        assert_eq!(a.expire(&stale).unwrap()["active"]["name"], "Ala");
+        std::fs::write(d.join("accounts.json"), saved).unwrap();
+        a.add_offline("Jan").unwrap();
+        assert_eq!(a.expire(&stale).unwrap()["active"]["name"], "Jan");
 
         // panel nie odpowiada: wpuszcza; zapomnienie konta unieważnia sesję na serwerze
         std::fs::write(d.join("accounts.json"), saved).unwrap();
