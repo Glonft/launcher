@@ -151,12 +151,77 @@ pub fn command(v: &str, url: &str) -> String {
     format!("/skin set web {} \"{url}\"", variant(v))
 }
 
-// ---------- zapisane skiny (wspólne dla wszystkich kont na tym komputerze) ----------
-// Jeden plik na skina: { id, variant, cape, dataUrl, texture, at }.
+// ---------- zapisane skiny (każde konto ma własną galerię: skins/saved/<konto>/) ----------
+// `dir` to zawsze folder galerii jednego konta. Jeden plik na skina: { id, variant, cape, dataUrl, texture, at }.
 // cape: id peleryny, "" = bez peleryny, null = jeszcze nie ustawiono (zakłada się bez peleryny).
 
-fn saved_dir() -> PathBuf {
-    user_data().join("skins").join("saved")
+/// Identyfikator konta jako nazwa pliku albo folderu.
+pub fn file_id(acc: &Value) -> String {
+    text(&acc["id"]).chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect()
+}
+pub fn gallery(skins: &Path, acc: &Value) -> PathBuf {
+    skins.join("saved").join(file_id(acc))
+}
+/// Do wersji 0.16 galeria była wspólna dla wszystkich kont (pliki wprost w skins/saved/). Rozdziela ją między konta:
+/// - skin noszony teraz przez konto albo z jego peleryną trafia do tego konta (także do kilku),
+/// - skin noszony kiedyś na koncie premium trafia do konta premium, jeśli wiadomo którego,
+/// - każdy inny trafia do `current`, czyli konta używanego przy aktualizacji.
+/// Stary plik znika dopiero po zapisaniu kopii, więc przerwane przenoszenie dokończy się następnym razem.
+pub fn split_shared(skins: &Path, accounts: &[Value], current: &Value) -> Res<()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let old = skins.join("saved");
+    let shared = list_in(&old);
+    if shared.is_empty() || current.is_null() {
+        return Ok(());
+    }
+    // (konto, id noszonego skina, adres jego tekstury, peleryny konta)
+    let known: Vec<_> = accounts.iter().filter(|a| a["type"] == "microsoft" || a["type"] == "melina").map(|a| {
+        let cache = if a["type"] == "microsoft" { "cache-" } else { "" };
+        let st = read_json(&skins.join(format!("{cache}{}.json", file_id(a)))).unwrap_or(Value::Null);
+        let worn = st["dataUrl"].as_str().and_then(|u| u.split_once(',')).and_then(|(_, b)| inspect(&unb64(b).ok()?).ok()).map(|(id, _)| id);
+        (a, worn, st["texture"].clone(), arr(&st["capes"]).iter().map(|c| c["id"].clone()).collect::<Vec<_>>())
+    }).collect();
+    let premium: Vec<&Value> = accounts.iter().filter(|a| a["type"] == "microsoft").collect();
+    let order = order_in(&old);
+    let mut touched: Vec<&Value> = Vec::new();
+    let mut plan = Vec::new();
+    for s in &shared {
+        let mut owners: Vec<&Value> = known.iter().filter(|(_, worn, texture, capes)| {
+            worn.as_deref() == s["id"].as_str() || (s["texture"].is_string() && s["texture"] == *texture) || (s["cape"].is_string() && capes.contains(&s["cape"]))
+        }).map(|k| k.0).collect();
+        if owners.is_empty() {
+            // adres tekstury i pelerynę zapisuje tylko konto premium
+            let was_premium = s["texture"].is_string() || s["cape"].is_string();
+            owners.push(if was_premium && premium.len() == 1 { premium[0] } else { current });
+        }
+        for o in &owners {
+            if !touched.iter().any(|t| t["id"] == o["id"]) {
+                touched.push(o);
+            }
+        }
+        plan.push((s, owners));
+    }
+    // najpierw kolejność: po przerwanym przenoszeniu nie dałoby się jej już odtworzyć
+    for acc in touched {
+        let dir = gallery(skins, acc);
+        if !order.is_empty() && !dir.join("order.json").exists() {
+            let mine: Vec<String> = order.iter().filter(|id| plan.iter().any(|(s, o)| s["id"] == **id && o.iter().any(|x| x["id"] == acc["id"]))).cloned().collect();
+            set_order_in(&dir, &mine)?;
+        }
+    }
+    for (s, owners) in plan {
+        let id = text(&s["id"]);
+        for acc in owners {
+            let f = saved_file(&gallery(skins, acc), &id)?;
+            if !f.exists() {
+                write_atomic(&f, s.to_string().as_bytes())?;
+            }
+        }
+        std::fs::remove_file(saved_file(&old, &id)?).map_err(es)?;
+    }
+    let _ = std::fs::remove_file(old.join("order.json"));
+    Ok(())
 }
 fn saved_file(dir: &Path, id: &str) -> Res<PathBuf> {
     if is_sha1(id) { Ok(dir.join(format!("{id}.json"))) } else { Err("Nie ma takiego skina.".into()) }
@@ -189,9 +254,9 @@ fn set_order_in(dir: &Path, ids: &[String]) -> Res<()> {
     write_atomic(&dir.join("order.json"), json!(ids).to_string().as_bytes())
 }
 /// Kolejność ustawiona przeciąganiem.
-pub fn set_order(ids: &Value) -> Res<()> {
+pub fn set_order(dir: &Path, ids: &Value) -> Res<()> {
     let ids: Vec<String> = arr(ids).iter().map(text).filter(|id| is_sha1(id)).collect();
-    set_order_in(&saved_dir(), &ids)
+    set_order_in(dir, &ids)
 }
 fn add_in(dir: &Path, b: &[u8]) -> Res<Value> {
     let (id, variant) = inspect(b)?;
@@ -205,7 +270,7 @@ fn add_in(dir: &Path, b: &[u8]) -> Res<Value> {
 }
 /// Dopisuje do stanu konta zapisane skiny (`saved`) i który z nich jest założony (`savedId`).
 /// Założony skin, którego jeszcze nie ma na liście, jest do niej dodawany.
-fn with_saved_in(dir: &Path, mut st: Value) -> Value {
+pub fn with_saved(dir: &Path, mut st: Value) -> Value {
     if st.is_null() {
         return st;
     }
@@ -265,13 +330,13 @@ fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
     }
     Ok(s)
 }
-pub fn edit_saved(id: &str, change: &Value) -> Res<Value> {
-    edit_in(&saved_dir(), id, change).map(|s| public(&s))
+pub fn edit_saved(dir: &Path, id: &str, change: &Value) -> Res<Value> {
+    edit_in(dir, id, change).map(|s| public(&s))
 }
 /// Zapisuje przy założonym skinie jego pelerynę. `changed` = właśnie zmieniona; bez tego uzupełniamy tylko skina,
 /// który nie ma jeszcze swojej – inaczej po powrocie do niego nie byłoby wiadomo, z jaką był noszony.
-fn with_saved_cape_in(dir: &Path, st: Value, changed: bool) -> Value {
-    let st = with_saved_in(dir, st);
+pub fn with_saved_cape(dir: &Path, st: Value, changed: bool) -> Value {
+    let st = with_saved(dir, st);
     if st["offline"] == true {
         return st; // konto non-premium nie ma peleryn
     }
@@ -281,7 +346,7 @@ fn with_saved_cape_in(dir: &Path, st: Value, changed: bool) -> Value {
     let Some(mut s) = read_json(&f) else { return st };
     let write = match s["cape"].as_str() {
         None => true,
-        // peleryna z innego konta na tym komputerze zostaje zapamiętana
+        // peleryna, której nie ma na tym koncie, zostaje zapamiętana
         Some(old) => changed && old != now && (old.is_empty() || capes.iter().any(|c| c["id"] == old)),
     };
     if !write {
@@ -289,28 +354,22 @@ fn with_saved_cape_in(dir: &Path, st: Value, changed: bool) -> Value {
     }
     s["cape"] = json!(now);
     let _ = write_atomic(&f, s.to_string().as_bytes());
-    with_saved_in(dir, st)
-}
-pub fn with_saved_cape(st: Value, changed: bool) -> Value {
-    with_saved_cape_in(&saved_dir(), st, changed)
+    with_saved(dir, st)
 }
 /// Plik wybrany w okienku edycji – trafi do zapisanych dopiero po „Zapisz skina”.
 pub fn read_texture(b: &[u8]) -> Res<Value> {
     let (id, variant) = inspect(b)?;
     Ok(json!({ "id": id, "variant": variant, "dataUrl": data_url("image/png", b) }))
 }
-pub fn with_saved(st: Value) -> Value {
-    with_saved_in(&saved_dir(), st)
+pub fn save(dir: &Path, b: &[u8]) -> Res<Value> {
+    add_in(dir, b).map(|s| public(&s))
 }
-pub fn save(b: &[u8]) -> Res<Value> {
-    add_in(&saved_dir(), b).map(|s| public(&s))
-}
-pub fn saved_png(id: &str) -> Res<Vec<u8>> {
-    let s = read_json(&saved_file(&saved_dir(), id)?).ok_or("Nie ma takiego skina.")?;
+pub fn saved_png(dir: &Path, id: &str) -> Res<Vec<u8>> {
+    let s = read_json(&saved_file(dir, id)?).ok_or("Nie ma takiego skina.")?;
     unb64(s["dataUrl"].as_str().and_then(|u| u.split_once(',')).ok_or("Nie ma takiego skina.")?.1)
 }
-pub fn remove_saved(id: &str) -> Res<()> {
-    match std::fs::remove_file(saved_file(&saved_dir(), id)?) {
+pub fn remove_saved(dir: &Path, id: &str) -> Res<()> {
+    match std::fs::remove_file(saved_file(dir, id)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(es(e)),
         _ => Ok(()),
     }
@@ -339,10 +398,10 @@ mod tests {
 
         // założony skin sam trafia na listę, a potem jest rozpoznawany po adresie, choć piksele są inne
         let state = |b: &[u8], tex: &str| json!({ "variant": "classic", "dataUrl": data_url("image/png", b), "texture": tex });
-        let s = with_saved_in(&dir, state(&png([1, 1, 1, 255], [0; 4]), "https://t/1"));
+        let s = with_saved(&dir, state(&png([1, 1, 1, 255], [0; 4]), "https://t/1"));
         assert_eq!(arr(&s["saved"]).len(), 2);
         assert_ne!(s["savedId"], a["id"]);
-        let again = with_saved_in(&dir, state(&png([2, 2, 2, 255], [0; 4]), "https://t/1"));
+        let again = with_saved(&dir, state(&png([2, 2, 2, 255], [0; 4]), "https://t/1"));
         assert_eq!((&again["savedId"], arr(&again["saved"]).len()), (&s["savedId"], 2));
 
         // edycja: peleryna i model, a potem nowa tekstura w tym samym miejscu listy
@@ -352,7 +411,7 @@ mod tests {
         let with_cape = |active: &str, changed| {
             let mut st = state(&png([1, 1, 1, 255], [0; 4]), "https://t/1");
             st["capes"] = json!([{ "id": "c1", "active": active == "c1" }, { "id": "c2", "active": active == "c2" }]);
-            let st = with_saved_cape_in(&dir, st, changed);
+            let st = with_saved_cape(&dir, st, changed);
             let cape = |id: &str| arr(&st["saved"]).iter().find(|x| x["id"] == id).unwrap()["cape"].clone();
             (cape(&worn), cape(&text(&a["id"])))
         };
@@ -383,11 +442,62 @@ mod tests {
         std::fs::remove_file(saved_file(&dir, &text(&new["id"])).unwrap()).unwrap();
 
         // konto bez skina
-        let none = with_saved_in(&dir, json!({ "variant": "classic", "dataUrl": null }));
+        let none = with_saved(&dir, json!({ "variant": "classic", "dataUrl": null }));
         assert!(none["savedId"].is_null() && arr(&none["saved"]).len() == 2);
-        assert!(with_saved_in(&dir, Value::Null).is_null());
+        assert!(with_saved(&dir, Value::Null).is_null());
         assert!(saved_file(&dir, "../x").is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn wspolna_galeria_rozdzielona_miedzy_konta() {
+        let skins = std::env::temp_dir().join(format!("skiny-{}", uuid::Uuid::new_v4()));
+        let old = skins.join("saved");
+        let acc = |t: &str, id: &str| json!({ "id": id, "type": t, "name": "x" });
+        let (ms, ala, ola) = (acc("microsoft", "ms:1-2"), acc("melina", "melina:ala"), acc("melina", "melina:ola"));
+        let all = [ms.clone(), ala.clone(), ola.clone()];
+        let img = |n: u8| png([n, n, n, 255], [0; 4]);
+        let add = |n: u8, cape: Value, texture: Value| {
+            let mut s = add_in(&old, &img(n)).unwrap();
+            s["cape"] = cape;
+            s["texture"] = texture;
+            let id = text(&s["id"]);
+            write_atomic(&saved_file(&old, &id).unwrap(), s.to_string().as_bytes()).unwrap();
+            id
+        };
+        let cape = add(1, json!("c1"), Value::Null); // peleryna konta premium
+        let was = add(2, json!(""), json!("https://t/2")); // noszony kiedyś na premium
+        let both = add(3, Value::Null, json!("https://t/3")); // noszony teraz przez premium i Alę
+        let olas = add(4, Value::Null, Value::Null); // noszony przez Olę
+        let loose = add(5, Value::Null, Value::Null); // tylko dodany
+        set_order_in(&old, &[loose.clone(), was.clone(), both.clone(), cape.clone(), olas.clone()]).unwrap();
+        let state = |f: &str, v: Value| write_atomic(&skins.join(f), v.to_string().as_bytes()).unwrap();
+        state("cache-ms_1-2.json", json!({ "texture": "https://t/3", "capes": [{ "id": "c1" }] }));
+        state("melina_ala.json", json!({ "dataUrl": data_url("image/png", &img(3)) }));
+        state("melina_ola.json", json!({ "dataUrl": data_url("image/png", &img(4)) }));
+
+        // nikt nie jest zalogowany ani zapamiętany: wszystko czeka
+        split_shared(&skins, &[], &Value::Null).unwrap();
+        assert_eq!(list_in(&old).len(), 5);
+
+        // przerwane przenoszenie: gotowa kopia (już zmieniona przez gracza) nie jest nadpisywana
+        let mut edited = read_json(&saved_file(&old, &loose).unwrap()).unwrap();
+        edited["variant"] = json!("slim");
+        write_atomic(&saved_file(&gallery(&skins, &ala), &loose).unwrap(), edited.to_string().as_bytes()).unwrap();
+
+        split_shared(&skins, &all, &ala).unwrap();
+        let ids = |a: &Value| list_in(&gallery(&skins, a)).iter().map(|s| text(&s["id"])).collect::<Vec<_>>();
+        assert_eq!(ids(&ms), [was, both.clone(), cape.clone()]);
+        assert_eq!(ids(&ala), [loose.clone(), both.clone()]);
+        assert_eq!(ids(&ola), [olas]);
+        assert_eq!(list_in(&gallery(&skins, &ala))[0]["variant"], "slim");
+        assert_eq!(list_in(&gallery(&skins, &ms))[2]["cape"], "c1");
+        assert!(list_in(&old).is_empty() && !old.join("order.json").exists());
+
+        // potem galerie są niezależne, a kolejne uruchomienie nic nie zmienia
+        remove_saved(&gallery(&skins, &ala), &both).unwrap();
+        split_shared(&skins, &all, &ola).unwrap();
+        assert_eq!((ids(&ms).len(), ids(&ala), ids(&ola).len()), (3, vec![loose], 1));
+        let _ = std::fs::remove_dir_all(skins);
     }
     #[test]
     fn stan_po_zmianie_peleryny() {

@@ -381,15 +381,13 @@ impl Accounts {
         }
         Ok(offline_auth(&text(&a["name"])))
     }
-    /// Zapomina sesję aktywnego konta (np. gdy serwer odrzucił token).
-    pub async fn forget_session(&self) {
-        if let Some(a) = self.active_raw() {
-            self.sessions.lock().await.remove(&text(&a["id"]));
-        }
+    /// Zapomina sesję konta `id` (np. gdy serwer odrzucił token).
+    pub async fn forget_session(&self, id: &str) {
+        self.sessions.lock().await.remove(id);
     }
-    /// Token API Minecraft aktywnego konta Microsoft (do zmiany skina).
-    pub async fn minecraft_token(&self) -> Res<String> {
-        let a = self.active_raw().ok_or("Najpierw dodaj konto.")?;
+    /// Token API Minecraft konta Microsoft `id` (do zmiany skina).
+    pub async fn minecraft_token(&self, id: &str) -> Res<String> {
+        let a = self.read().by_id(Some(id)).cloned().ok_or("Najpierw dodaj konto.")?;
         if a["type"] != "microsoft" {
             return Err("Zmiana skina w launcherze działa na razie tylko dla kont Microsoft (premium).".into());
         }

@@ -44,6 +44,9 @@ fn arg(a: &[Value], i: usize) -> &Value {
 fn to_json<T: serde::Serialize>(v: T) -> Res<Value> {
     serde_json::to_value(v).map_err(es)
 }
+fn skins_dir() -> PathBuf {
+    user_data().join("skins")
+}
 /// Zdejmuje flagę „zajęty” także przy błędzie.
 struct Busy<'a>(&'a App);
 impl Drop for Busy<'_> {
@@ -59,9 +62,14 @@ impl App {
         let settings = Settings::new(dir.join("settings.json"));
         images::clean_themes(&settings.get());
         let presence = tauri::async_runtime::block_on(async { Presence::start(ui.clone()) });
+        let accounts = Accounts::new(dir, cfg_str("authUrl"));
+        // zanim ktoś zdąży się przelogować: wspólną galerię skinów dostaje ostatnio używane konto
+        let st = accounts.state();
+        if let Err(e) = skin::split_shared(&skins_dir(), arr(&st["list"]), if st["active"].is_null() { &st["remembered"] } else { &st["active"] }) {
+            ui.log(format!("Zapisane skiny: {e}"));
+        }
         Arc::new(App {
-            handle, settings, presence,
-            accounts: Accounts::new(dir, cfg_str("authUrl")),
+            handle, settings, presence, accounts,
             dropped: Default::default(), running: Default::default(), busy: Default::default(), seeding: Default::default(),
             game_started: Default::default(), players: Default::default(), updater: Updater::new(),
             update: Mutex::new(json!({ "state": "idle" })), install_when_ready: Default::default(),
@@ -371,20 +379,27 @@ impl App {
     // ---------- skin ----------
 
     fn skin_file(&self, acc: &Value, cache: bool) -> PathBuf {
-        let id: String = text(&acc["id"]).chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
-        user_data().join("skins").join(format!("{}{id}.json", if cache { "cache-" } else { "" }))
+        skins_dir().join(format!("{}{}.json", if cache { "cache-" } else { "" }, skin::file_id(acc)))
+    }
+    /// Folder zapisanych skinów konta. Wspólna galeria ze starszej wersji, której przy starcie nie było komu oddać
+    /// (nikt nie był zapamiętany), trafia do pierwszego zalogowanego konta.
+    fn gallery(&self, acc: &Value) -> PathBuf {
+        if let Err(e) = skin::split_shared(&skins_dir(), arr(&self.accounts.state()["list"]), acc) {
+            self.ui.log(format!("Zapisane skiny: {e}"));
+        }
+        skin::gallery(&skins_dir(), acc)
     }
     fn active(&self) -> Res<Value> {
         Some(self.accounts.state()["active"].take()).filter(|a| !a.is_null()).ok_or("Najpierw dodaj konto.".into())
     }
-    async fn skin_state(&self, cached: bool) -> Res<Value> {
-        let acc = self.active()?;
+    /// Konto podaje wywołujący: w trakcie zapytania gracz może się przelogować, a wynik nie może trafić do innego konta.
+    async fn skin_state(&self, acc: &Value, cached: bool) -> Res<Value> {
         if acc["type"] != "microsoft" {
-            let f = self.skin_file(&acc, false);
+            let f = self.skin_file(acc, false);
             let mut o = read_json(&f).unwrap_or(Value::Null);
             // pierwsze logowanie na tym komputerze albo skin ustawiony jeszcze komendą, którego nie ma na serwerze
             if !cached && (o.is_null() || !o["command"].is_null()) {
-                let _ = self.sync_skin(&acc).await;
+                let _ = self.sync_skin(acc).await;
                 o = read_json(&f).unwrap_or(Value::Null);
             }
             if acc["type"] == "melina" {
@@ -392,7 +407,7 @@ impl App {
             }
             return Ok(json!({ "name": acc["name"], "offline": true, "variant": skin::variant(&text(&o["variant"])), "dataUrl": o["dataUrl"], "capes": [], "command": o["command"] }));
         }
-        let cache = self.skin_file(&acc, true);
+        let cache = self.skin_file(acc, true);
         if cached {
             return Ok(read_json(&cache).map(|mut v| { v["cached"] = json!(true); v }).unwrap_or(Value::Null));
         }
@@ -402,18 +417,19 @@ impl App {
         if let Some((_, _, v)) = last.as_ref().filter(|(at, i, _)| at.elapsed() < Duration::from_secs(60) && *i == id) {
             return Ok(v.clone());
         }
-        let st = self.premium(|t| async move { skin::full_state(&t).await }).await?;
+        let st = self.premium(acc, |t| async move { skin::full_state(&t).await }).await?;
         let _ = write_atomic(&cache, st.to_string().as_bytes());
         *last = Some((Instant::now(), id, st.clone()));
         Ok(st)
     }
-    /// Zapytanie do Mojang z tokenem aktywnego konta. Od nowa logujemy się tylko, gdy token został odrzucony –
+    /// Zapytanie do Mojang z tokenem konta. Od nowa logujemy się tylko, gdy token został odrzucony –
     /// przy limicie zapytań ponowne logowanie tylko by go przedłużało.
-    async fn premium<T, F: std::future::Future<Output = Res<T>>>(&self, f: impl Fn(String) -> F) -> Res<T> {
-        match f(self.accounts.minecraft_token().await?).await {
+    async fn premium<T, F: std::future::Future<Output = Res<T>>>(&self, acc: &Value, f: impl Fn(String) -> F) -> Res<T> {
+        let id = text(&acc["id"]);
+        match f(self.accounts.minecraft_token(&id).await?).await {
             Err(e) if e == skin::EXPIRED => {
-                self.accounts.forget_session().await;
-                f(self.accounts.minecraft_token().await?).await
+                self.accounts.forget_session(&id).await;
+                f(self.accounts.minecraft_token(&id).await?).await
             }
             r => r,
         }
@@ -428,7 +444,7 @@ impl App {
     async fn skin_changed(&self, acc: &Value, st: Option<Value>) -> Res<Value> {
         let Some(st) = st else {
             *self.skin_lock.lock().await = None;
-            return self.skin_state(false).await;
+            return self.skin_state(acc, false).await;
         };
         let _ = write_atomic(&self.skin_file(acc, true), st.to_string().as_bytes());
         *self.skin_lock.lock().await = Some((Instant::now(), text(&acc["id"]), st.clone()));
@@ -443,7 +459,7 @@ impl App {
         }
         if acc["type"] == "microsoft" {
             let t = Instant::now();
-            if self.skin_state(false).await.is_ok() {
+            if self.skin_state(&acc, false).await.is_ok() {
                 self.ui.log(format!("Konto premium zalogowane w tle, skin gotowy ({:.1} s).", t.elapsed().as_secs_f32()));
             }
         }
@@ -486,12 +502,11 @@ impl App {
         Ok(true)
     }
     /// Zakłada zapisanego skina (`id`) albo – bez `id` – zmienia sam model obecnego.
-    async fn set_skin(&self, id: Option<&str>, variant: &str) -> Res<Value> {
-        let acc = self.active()?;
+    async fn set_skin(&self, acc: &Value, id: Option<&str>, variant: &str) -> Res<Value> {
         let variant = skin::variant(variant);
-        let picked = id.map(skin::saved_png).transpose()?;
+        let picked = id.map(|id| skin::saved_png(&self.gallery(acc), id)).transpose()?;
         if acc["type"] != "microsoft" {
-            let f = self.skin_file(&acc, false);
+            let f = self.skin_file(acc, false);
             let buf = match picked {
                 Some(b) => b,
                 None => { // tylko zmiana modelu
@@ -506,29 +521,29 @@ impl App {
                     return Err("Serwer nie przyjął skina – spróbuj ponownie później.".into());
                 }
                 self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
-                return self.skin_state(true).await;
+                return self.skin_state(acc, true).await;
             }
             let url = skin::mineskin(buf.clone(), variant, &format!("MelinaSMP {}", text(&acc["name"]))).await?;
             let command = skin::command(variant, &url);
             write_atomic(&f, json!({ "variant": variant, "url": url, "command": command, "dataUrl": data_url("image/png", &buf), "at": now_ms() }).to_string().as_bytes())?;
             copy(&command)?;
             self.ui.log(format!("Skin gotowy – komenda skopiowana do schowka: {command}"));
-            return self.skin_state(false).await;
+            return self.skin_state(acc, false).await;
         }
-        let known = self.known_skin(&acc).await;
+        let known = self.known_skin(acc).await;
         let buf = match picked {
             Some(b) => b,
             None => { // tylko zmiana modelu – wysyłamy ponownie obecny skin
                 match known.as_ref().and_then(|k| k["dataUrl"].as_str()?.split_once(',')) {
                     Some((_, b)) => unb64(b)?,
                     None => {
-                        let p = self.premium(|t| async move { skin::profile(&t).await }).await?;
+                        let p = self.premium(acc, |t| async move { skin::profile(&t).await }).await?;
                         skin::texture(p["skin"]["url"].as_str().ok_or("Najpierw wybierz plik skina.")?).await?
                     }
                 }
             }
         };
-        let texture = self.premium(|t| { let b = buf.clone(); async move { skin::upload(&t, b, variant).await } }).await?;
+        let texture = self.premium(acc, |t| { let b = buf.clone(); async move { skin::upload(&t, b, variant).await } }).await?;
         self.ui.log(format!("Ustawiono nowego skina ({}).", if variant == "slim" { "model smukły" } else { "model klasyczny" }));
         let st = known.map(|mut k| {
             k["variant"] = json!(variant);
@@ -537,7 +552,7 @@ impl App {
             k["texture"] = if id.is_some() && texture == k["texture"] { Value::Null } else { texture };
             k
         });
-        self.skin_changed(&acc, st).await
+        self.skin_changed(acc, st).await
     }
 
     // ---------- aktualizacje ----------
@@ -723,27 +738,37 @@ impl App {
             "accounts:myEmail" => self.accounts.my_email().await?,
             "accounts:changeEmail" => self.accounts.change_email(&s(0)).await?,
 
-            "skin:get" => skin::with_saved_cape(self.skin_state(truthy(&arg(a, 0)["cached"])).await?, false),
+            "skin:get" => {
+                let acc = self.active()?;
+                let st = self.skin_state(&acc, truthy(&arg(a, 0)["cached"])).await?;
+                skin::with_saved_cape(&self.gallery(&acc), st, false)
+            }
             "skin:pick" | "skin:pickTexture" => {
+                let acc = self.active()?;
                 let Some(p) = crate::window::pick_files(win, "Wybierz plik skina (PNG 64×64)", "Skin Minecraft", &["png"], false).await.pop() else { return Ok(Value::Null) };
                 if std::fs::metadata(&p).map_err(es)?.len() > 1024 * 1024 {
                     return Err("Plik jest za duży (maks. 1 MB).".into());
                 }
                 let b = std::fs::read(&p).map_err(es)?;
-                if ch == "skin:pick" { skin::save(&b)? } else { skin::read_texture(&b)? }
+                if ch == "skin:pick" { skin::save(&self.gallery(&acc), &b)? } else { skin::read_texture(&b)? }
             }
             "skin:order" => {
-                skin::set_order(arg(a, 0))?;
+                skin::set_order(&self.gallery(&self.active()?), arg(a, 0))?;
                 Value::Null
             }
-            "skin:edit" => skin::edit_saved(&s(0), arg(a, 1))?,
+            "skin:edit" => skin::edit_saved(&self.gallery(&self.active()?), &s(0), arg(a, 1))?,
             "skin:remove" => {
-                skin::remove_saved(&s(0))?;
+                skin::remove_saved(&self.gallery(&self.active()?), &s(0))?;
                 Value::Null
             }
-            "skin:set" => skin::with_saved(self.set_skin(arg(a, 0).as_str(), &s(1)).await?),
+            "skin:set" => {
+                let acc = self.active()?;
+                let st = self.set_skin(&acc, arg(a, 0).as_str(), &s(1)).await?;
+                skin::with_saved(&self.gallery(&acc), st)
+            }
             "skin:copyCommand" => {
-                let st = self.skin_state(false).await?;
+                let acc = self.active()?;
+                let st = self.skin_state(&acc, false).await?;
                 let c = st["command"].as_str().ok_or("Najpierw ustaw skina.")?;
                 copy(c)?;
                 json!(c)
@@ -752,9 +777,10 @@ impl App {
                 let id = arg(a, 0).as_str().filter(|x| !x.is_empty());
                 let acc = self.active()?;
                 let known = self.known_skin(&acc).await;
-                self.premium(|t| async move { skin::set_cape(&t, id).await }).await?;
+                self.premium(&acc, |t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
-                skin::with_saved_cape(self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?, true)
+                let st = self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?;
+                skin::with_saved_cape(&self.gallery(&acc), st, true)
             }
             "skin:reset" => {
                 let acc = self.active()?;
@@ -762,11 +788,11 @@ impl App {
                     let _ = std::fs::remove_file(self.skin_file(&acc, false));
                     copy("/skin clear")?;
                     self.ui.log("Przywracanie domyślnego skina – komenda /skin clear skopiowana do schowka.");
-                    let mut st = self.skin_state(false).await?;
+                    let mut st = self.skin_state(&acc, false).await?;
                     st["command"] = json!("/skin clear");
                     return Ok(st);
                 }
-                self.premium(|t| async move { skin::reset(&t).await }).await?;
+                self.premium(&acc, |t| async move { skin::reset(&t).await }).await?;
                 self.ui.log("Przywrócono domyślnego skina.");
                 self.skin_changed(&acc, None).await?
             }
