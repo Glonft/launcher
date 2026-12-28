@@ -8,6 +8,9 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.16.0 – 28.12.2026
+- Skin ustawiony w launcherze pokazuje się w grze sam
+
 ## 0.15.2 – 28.12.2026
 - Zapisane skiny można przeciągać i ustawiać w dowolnej kolejności
 - Lista zapisanych skinów płynnie się wysuwa i chowa
