@@ -30,8 +30,8 @@ async fn od_zera_do_menu() {
         sync::sync_modpack(&m, &dir, &ui, &Obj::new()).await.unwrap();
         let l = loaders::ensure(&dir, &m, &j.java, &ui).await.unwrap();
         let mc = text(&m["minecraft"]);
-        // adres donikąd: test nie wchodzi na prawdziwy serwer
-        let args = prepare(&Launch { dir: &dir, mc: &mc, loader: &l, auth: &auth, settings: &settings, server: "127.0.0.1:1".into() }, &ui).await.unwrap();
+        // adresy donikąd: test nie wchodzi na prawdziwy serwer, ale gra startuje z łatką skinów
+        let args = prepare(&Launch { dir: &dir, mc: &mc, loader: &l, auth: &auth, settings: &settings, server: "127.0.0.1:1".into(), skins: "http://127.0.0.1:1/".into() }, &ui).await.unwrap();
         println!("CZAS {round}: {:.1} s", t.elapsed().as_secs_f32());
         last = Some((j, args));
     }

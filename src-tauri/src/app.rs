@@ -264,7 +264,7 @@ impl App {
         ui.log(format!("RAM: {}–{} GB, okno: {window}", s["minRamGB"], s["maxRamGB"]));
         ui.check_cancel()?;
         let mc = text(&m["minecraft"]);
-        let args = game::prepare(&game::Launch { dir: &dir, mc: &mc, loader: &loader, auth: &auth, settings: &s, server: format!("{}:{}", server.host, server.port) }, ui).await?;
+        let args = game::prepare(&game::Launch { dir: &dir, mc: &mc, loader: &loader, auth: &auth, settings: &s, server: format!("{}:{}", server.host, server.port), skins: self.accounts.skins_url() }, ui).await?;
         ui.check_cancel()?;
         ui.progress("Uruchamianie gry...", 1.0);
         ui.log(format!("Argumenty: {}", game::printable(&args, &auth)));
@@ -380,7 +380,11 @@ impl App {
     async fn skin_state(&self, cached: bool) -> Res<Value> {
         let acc = self.active()?;
         if acc["type"] != "microsoft" {
-            let o = read_json(&self.skin_file(&acc, false)).unwrap_or(Value::Null);
+            let f = self.skin_file(&acc, false);
+            if !cached && !f.exists() {
+                let _ = self.sync_skin(&acc).await; // np. pierwsze logowanie na tym komputerze
+            }
+            let o = read_json(&f).unwrap_or(Value::Null);
             return Ok(json!({ "name": acc["name"], "offline": true, "variant": skin::variant(&text(&o["variant"])), "dataUrl": o["dataUrl"], "capes": [], "command": o["command"] }));
         }
         let cache = self.skin_file(&acc, true);
@@ -426,12 +430,50 @@ impl App {
         Ok(st)
     }
     async fn prefetch_skin(&self) {
-        if self.active().is_ok_and(|a| a["type"] == "microsoft") {
+        let Ok(acc) = self.active() else { return };
+        if acc["type"] == "melina" {
+            if let Err(e) = self.sync_skin(&acc).await {
+                self.ui.log(format!("Skin na serwerze: {e}"));
+            }
+        }
+        if acc["type"] == "microsoft" {
             let t = Instant::now();
             if self.skin_state(false).await.is_ok() {
                 self.ui.log(format!("Konto premium zalogowane w tle, skin gotowy ({:.1} s).", t.elapsed().as_secs_f32()));
             }
         }
+    }
+    /// Skin konta serwera ma być taki sam tutaj i na serwerze. Ważniejszy jest ten z serwera (mógł zmienić się na innym
+    /// komputerze), a gdy serwer nie ma żadnego, wysyłamy tam obecny – np. ustawiony jeszcze komendą.
+    async fn sync_skin(&self, acc: &Value) -> Res<()> {
+        if acc["type"] != "melina" {
+            return Ok(());
+        }
+        let _one = self.skin_lock.lock().await; // nie w trakcie zakładania skina
+        let id = text(&acc["id"]);
+        let f = self.skin_file(acc, false);
+        let Some(there) = self.accounts.server_skin(&id).await? else { return Ok(()) };
+        let here = read_json(&f).unwrap_or(Value::Null);
+        if let Some(png) = there["png"].as_str() {
+            let v = json!({ "variant": there["variant"], "command": null, "dataUrl": format!("data:image/png;base64,{png}"), "at": now_ms() });
+            if ["variant", "command", "dataUrl"].iter().any(|k| here[k] != v[k]) {
+                write_atomic(&f, v.to_string().as_bytes())?;
+            }
+        } else if let Some((_, b)) = here["dataUrl"].as_str().and_then(|u| u.split_once(',')) {
+            if self.upload_skin(&id, &f, unb64(b)?, skin::variant(&text(&here["variant"]))).await? {
+                self.ui.log("Obecny skin został zapisany na serwerze – w grze pokaże się bez komendy.");
+            }
+        }
+        Ok(())
+    }
+    /// Wysyła skina konta serwera do panelu i zapamiętuje go tutaj. false = panel nie obsługuje jeszcze skinów.
+    async fn upload_skin(&self, id: &str, file: &Path, b: Vec<u8>, variant: &str) -> Res<bool> {
+        let b = skin::compact(b)?;
+        if !self.accounts.upload_skin(id, &b, variant).await? {
+            return Ok(false);
+        }
+        write_atomic(file, json!({ "variant": variant, "command": null, "dataUrl": data_url("image/png", &b), "at": now_ms() }).to_string().as_bytes())?;
+        Ok(true)
     }
     /// Zakłada zapisanego skina (`id`) albo – bez `id` – zmienia sam model obecnego.
     async fn set_skin(&self, id: Option<&str>, variant: &str) -> Res<Value> {
@@ -448,6 +490,13 @@ impl App {
                 }
             };
             skin::validate(&buf)?;
+            if acc["type"] == "melina" {
+                let _one = self.skin_lock.lock().await;
+                if self.upload_skin(&text(&acc["id"]), &f, buf.clone(), variant).await? {
+                    self.ui.log("Skin zapisany na serwerze – w grze pokaże się po wejściu na serwer.");
+                    return self.skin_state(true).await;
+                }
+            }
             let url = skin::mineskin(buf.clone(), variant, &format!("MelinaSMP {}", text(&acc["name"]))).await?;
             let command = skin::command(variant, &url);
             write_atomic(&f, json!({ "variant": variant, "url": url, "command": command, "dataUrl": data_url("image/png", &buf), "at": now_ms() }).to_string().as_bytes())?;
@@ -651,7 +700,12 @@ impl App {
             }
             "accounts:remove" => self.accounts.remove(&s(0))?,
             "accounts:logout" => self.accounts.logout().await?,
-            "accounts:loginServer" => self.accounts.login_server(&s(0), &s(1), *arg(a, 2) != false).await?,
+            "accounts:loginServer" => {
+                let r = self.accounts.login_server(&s(0), &s(1), *arg(a, 2) != false).await?;
+                let me = self.clone();
+                tauri::async_runtime::spawn(async move { me.prefetch_skin().await });
+                r
+            }
             "accounts:registerServer" => self.accounts.register_server(&s(0), &s(1), &s(2), *arg(a, 3) != false).await?,
             "accounts:forgot" => self.accounts.forgot(&s(0)).await?,
             "accounts:myEmail" => self.accounts.my_email().await?,

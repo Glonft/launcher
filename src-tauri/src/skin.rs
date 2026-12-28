@@ -1,4 +1,6 @@
-//! Skin i peleryna. Premium: oficjalne API Minecrafta. Non-premium: MineSkin + komenda SkinRestorera do schowka.
+//! Skin i peleryna. Premium: oficjalne API Minecrafta. Konto serwera: skin trafia do panelu, a w grze pokazuje go
+//! łatka z folderu agent/.
+//! Konto bez hasła (albo starszy panel): MineSkin + komenda SkinRestorera do schowka.
 use crate::ctx::*;
 use crate::re;
 use crate::util::*;
@@ -133,6 +135,16 @@ pub async fn mineskin(b: Vec<u8>, v: &str, label: &str) -> Res<String> {
         .or_else(|| re!(r"(?i)https?://textures\.minecraft\.net/texture/[0-9a-f]+").find(&t).map(|m| m.as_str()))
         .ok_or("MineSkin nie zwrócił adresu skina.")?;
     Ok(https(&json!(u)))
+}
+/// Skiny z niektórych programów mają setki KB zbędnych danych – panel przyjmuje do 100 KB.
+pub fn compact(b: Vec<u8>) -> Res<Vec<u8>> {
+    if b.len() <= 64 * 1024 {
+        return Ok(b);
+    }
+    let img = image::load_from_memory_with_format(&b, image::ImageFormat::Png).map_err(|_| "Nie udało się odczytać pliku PNG.")?.to_rgba8();
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).map_err(es)?;
+    Ok(out.into_inner())
 }
 /// Komenda SkinRestorera (cudzysłów wymagany przy adresach).
 pub fn command(v: &str, url: &str) -> String {

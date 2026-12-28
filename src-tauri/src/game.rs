@@ -20,6 +20,8 @@ pub struct Launch<'a> {
     pub auth: &'a LaunchAuth,
     pub settings: &'a Value,
     pub server: String,
+    /// adres skinów w panelu (pusty = bez łatki)
+    pub skins: String,
 }
 
 fn os() -> &'static str {
@@ -47,6 +49,28 @@ fn minor(id: &str) -> Option<u32> {
     let mut p = id.split('.');
     let first: u32 = p.next()?.parse().ok()?;
     if first > 1 { Some(first.max(21)) } else { p.next()?.parse().ok() }
+}
+
+/// Łatka skinów (źródła w agent/): gra pokazuje skiny ustawione w launcherze bez żadnego moda.
+/// Zwraca argument Javy albo None, gdy ta wersja gry jej nie obsługuje. Ścieżka jest względna (gra startuje w swoim
+/// folderze), żeby nie przeszkadzały w niej spacje ani polskie znaki.
+fn skins_patch(dir: &Path, mc: &str, root: &str) -> Res<Option<String>> {
+    if root.is_empty() || !patchable(mc) {
+        return Ok(None);
+    }
+    let jar = include_bytes!("../resources/skiny.jar");
+    let f = dir.join("skiny").join("skiny.jar");
+    if std::fs::read(&f).ok().as_deref() != Some(&jar[..]) {
+        write_atomic(&f, jar)?;
+    }
+    Ok(Some(format!("-javaagent:skiny/skiny.jar={root}")))
+}
+/// Minecraft 1.20.3 i nowsze – wcześniej biblioteka skinów wyglądała inaczej.
+fn patchable(mc: &str) -> bool {
+    match minor(mc) {
+        Some(20) => mc.split('.').nth(2).and_then(|p| p.parse().ok()).is_some_and(|p: u32| p >= 3),
+        m => m.is_some_and(|m| m > 20),
+    }
 }
 
 async fn version(l: &Launch<'_>, file: &Path) -> Res<Value> {
@@ -200,6 +224,10 @@ pub async fn prepare(l: &Launch<'_>, ui: &Ui) -> Res<Vec<String>> {
         }.into(),
     ];
     a.extend(l.loader.jvm_args.iter().cloned());
+    match skins_patch(l.dir, l.mc, &l.skins) {
+        Ok(p) => a.extend(p),
+        Err(e) => ui.log(format!("Skiny z launchera nie będą widoczne w grze: {e}")),
+    }
     a.extend(text(&s["jvmArgs"]).split_whitespace().map(Into::into));
     if matches!(minor(l.mc), Some(17 | 18)) {
         a.push("-Dlog4j2.formatMsgNoLookups=true".into());
@@ -315,6 +343,16 @@ mod tests {
         assert!(!allowed(&json!({ "rules": [{ "action": "allow", "os": { "name": "inny" } }] })));
         assert!(allowed(&json!({ "rules": [{ "action": "allow" }, { "action": "disallow", "os": { "name": "inny" } }] })));
         assert!(!allowed(&json!({ "rules": [{ "action": "allow" }, { "action": "disallow", "os": { "name": os() } }] })));
+    }
+    #[test]
+    fn latka_skinow() {
+        let ok: Vec<_> = ["1.16.5", "1.20", "1.20.2", "1.20.3", "1.20.6", "1.21", "1.21.1", "26.4.1"].into_iter().filter(|v| patchable(v)).collect();
+        assert_eq!(ok, ["1.20.3", "1.20.6", "1.21", "1.21.1", "26.4.1"]);
+        let dir = std::env::temp_dir().join(format!("latka-{}", uuid::Uuid::new_v4()));
+        assert_eq!(skins_patch(&dir, "1.21.1", "https://a/").unwrap().unwrap(), "-javaagent:skiny/skiny.jar=https://a/");
+        assert!(dir.join("skiny/skiny.jar").exists());
+        assert!(skins_patch(&dir, "1.21.1", "").unwrap().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn numery_wersji() {

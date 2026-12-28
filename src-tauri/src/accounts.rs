@@ -52,6 +52,13 @@ fn public(a: Option<&Value>) -> Value {
     a.map(|a| json!({ "id": a["id"], "type": a["type"], "name": a["name"] })).unwrap_or(Value::Null)
 }
 
+fn ok(status: u16, j: Value) -> Res<Value> {
+    if (200..300).contains(&status) {
+        return Ok(j);
+    }
+    Err(j["error"].as_str().map(Into::into).unwrap_or_else(|| format!("Błąd serwera logowania ({status}).")))
+}
+
 impl Accounts {
     pub fn new(dir: PathBuf, auth_url: &str) -> Self {
         let s = Accounts {
@@ -138,17 +145,40 @@ impl Accounts {
     // ---------- konto serwera (panel) ----------
 
     async fn api(&self, p: &str, body: Value) -> Res<Value> {
+        let (status, j) = self.post(p, body).await?;
+        ok(status, j)
+    }
+    async fn post(&self, p: &str, body: Value) -> Res<(u16, Value)> {
         if self.auth_url.is_empty() {
             return Err("Logowanie kontem serwera jest niedostępne w tej wersji.".into());
         }
         let r = http().post(format!("{}/api/auth/{p}", self.auth_url)).json(&body).timeout(Duration::from_secs(12)).send().await
             .map_err(|_| "Brak połączenia z serwerem logowania. Sprawdź internet i spróbuj ponownie.".to_string())?;
-        let status = r.status();
-        let j: Value = r.json().await.unwrap_or_else(|_| json!({}));
-        if !status.is_success() {
-            return Err(j["error"].as_str().map(Into::into).unwrap_or_else(|| format!("Błąd serwera logowania ({}).", status.as_u16())));
+        let status = r.status().as_u16();
+        Ok((status, r.json().await.unwrap_or_else(|_| json!({}))))
+    }
+    /// Zapytanie o skina konta serwera `id`. None = panel (jeszcze) nie obsługuje skinów.
+    async fn skin_api(&self, id: &str, p: &str, mut body: Value) -> Res<Option<Value>> {
+        let d = self.read();
+        let a = d.by_id(Some(id)).filter(|_| !self.auth_url.is_empty()).ok_or(RELOGIN)?;
+        body["token"] = json!(self.server_token(a)?);
+        let (status, j) = self.post(p, body).await?;
+        if status == 404 {
+            return Ok(None);
         }
-        Ok(j)
+        ok(status, j).map(Some)
+    }
+    /// Zapisuje skina w panelu, skąd pobiera go gra (łatka z folderu agent/). false = panel nie obsługuje skinów.
+    pub async fn upload_skin(&self, id: &str, b: &[u8], variant: &str) -> Res<bool> {
+        Ok(self.skin_api(id, "skin", json!({ "variant": variant, "png": b64(b) })).await?.is_some())
+    }
+    /// Skąd gra pobiera skiny graczy (publiczny adres panelu).
+    pub fn skins_url(&self) -> String {
+        if self.auth_url.is_empty() { String::new() } else { format!("{}/api/auth/skins/", self.auth_url) }
+    }
+    /// Skin zapisany na serwerze: Some(null) = jeszcze żadnego, inaczej { variant, png }.
+    pub async fn server_skin(&self, id: &str) -> Res<Option<Value>> {
+        Ok(self.skin_api(id, "skin-get", json!({})).await?.map(|mut r| r["skin"].take()))
     }
     fn save_server(&self, r: &Value, remember: bool) -> Res<Value> {
         let (Some(nick), Some(token)) = (r["nick"].as_str(), r["token"].as_str()) else { return Err("Błąd serwera logowania (pusta odpowiedź).".into()) };

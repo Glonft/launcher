@@ -1,0 +1,22 @@
+// Łatka skinów dla gry. Po zmianie: `gradle -p agent jar` podmienia src-tauri/resources/skiny.jar (plik jest w repo,
+// żeby budowanie launchera nie wymagało Javy).
+plugins {
+    id 'java'
+    id 'com.gradleup.shadow' version '8.3.6'
+}
+repositories { mavenCentral() }
+dependencies { implementation 'org.ow2.asm:asm:9.11.1' }
+compileJava {
+    options.release = 17 // najstarsza Java, z którą łatka jest podpinana (Minecraft 1.20.3)
+    options.encoding = 'UTF-8'
+}
+shadowJar {
+    relocate 'org.objectweb.asm', 'pl.melinasmp.skiny.asm'
+    exclude 'META-INF/maven/**', '**/module-info.class'
+    manifest { attributes 'Premain-Class': 'pl.melinasmp.skiny.Agent' }
+    destinationDirectory = file('../src-tauri/resources')
+    archiveFileName = 'skiny.jar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+jar { enabled = false; dependsOn shadowJar }

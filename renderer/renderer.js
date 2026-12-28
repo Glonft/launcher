@@ -1429,7 +1429,7 @@ async function saveSkin() {
   let failed = false;
   try {
     if (skinChanged) {
-      if (skinData.offline) status('Przygotowywanie skina (MineSkin)… to może potrwać kilkanaście sekund');
+      if (skinData.offline) status('Zapisywanie skina…');
       const d = await L.setSkin(file ? file.id : null, model); // zmiana samego modelu wysyła ponownie obecnego skina
       if (!sameAccount()) return;
       skinData = { ...d, variant: model };
@@ -1443,7 +1443,8 @@ async function saveSkin() {
       if (pickedCape === (cape || null)) pickedCape = undefined;
     }
     skinThrottled = 0;
-    toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę' : 'Zapisano skina');
+    toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę'
+      : skinData.offline && !skinData.command ? 'Zapisano skina – w grze pokaże się po wejściu na serwer' : 'Zapisano skina');
     showCommand(skinData.offline ? skinData.command : null, skinChanged);
   } catch (e) {
     if (!sameAccount()) return;
