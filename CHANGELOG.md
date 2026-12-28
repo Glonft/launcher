@@ -8,6 +8,13 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.16.3 – 28.12.2026
+- Okno logowania pokazuje wszystkie zapisane konta
+- Okno „Co nowego” pokazuje się dopiero po zalogowaniu, a nie za oknem logowania
+- Przy pierwszym uruchomieniu launcher włącza się w języku Twojego systemu
+- Maile z launchera przychodzą po polsku albo po angielsku, tak jak masz ustawiony launcher
+- Launcher ma wszędzie jedną nazwę, także w folderach na dysku. Konta, ustawienia i światy zostają
+
 ## 0.16.2 – 28.12.2026
 - Szybkie logowanie działa bez hasła także na kontach non-premium
 - Każde konto ma własną galerię zapisanych skinów
