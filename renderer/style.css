@@ -613,6 +613,8 @@ body:not(.login-only) .overlay.login { background: var(--overlay); backdrop-filt
 @keyframes lv-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .pw { position: relative; }
 .pw input { padding-right: 44px !important; }
+/* WebView2 na Windows dokłada do pól hasła własne czarne oko; zostaje tylko nasze */
+input::-ms-reveal { display: none; }
 .pw .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; border-radius: 9px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .pw .eye:hover { color: var(--text); filter: none; background: rgba(255, 255, 255, .06); }
 .pw .eye .eye-off { display: none; }
