@@ -52,7 +52,7 @@ async fn post(url: &str, body: Value, what: &str) -> Res<Value> {
     let j: Value = r.json().await.unwrap_or(Value::Null);
     if let Some(x) = j["XErr"].as_u64() {
         return Err(match x {
-            2148916233 => "to konto Microsoft nie ma profilu Xbox – załóż go na xbox.com.".into(),
+            2148916233 => "to konto Microsoft nie ma profilu Xbox. Załóż go na xbox.com.".into(),
             2148916235 => "Xbox Live nie działa w kraju tego konta.".into(),
             2148916236 | 2148916237 => "konto wymaga potwierdzenia wieku na stronie Xbox.".into(),
             2148916238 => "konto dziecka musi zostać dodane do rodziny Microsoft przez dorosłego.".into(),

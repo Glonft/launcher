@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 const API: &str = "https://api.minecraftservices.com/minecraft/profile";
 /// Mojang odrzucił token (tylko wtedy ma sens zalogowanie się od nowa).
-pub const EXPIRED: &str = "Sesja wygasła – usuń konto i dodaj je ponownie.";
+pub const EXPIRED: &str = "Sesja wygasła. Usuń konto i dodaj je ponownie.";
 /// Limit zapytań Mojang (HTTP 429): konto jest w porządku, trzeba tylko odczekać. Rozpoznaje go też renderer.js.
-pub const TOO_MANY: &str = "Za dużo zmian naraz – odczekaj chwilę i spróbuj ponownie.";
+pub const TOO_MANY: &str = "Za dużo zmian naraz. Odczekaj chwilę i spróbuj ponownie.";
 
 /// Sprawdza, czy plik to PNG 64×64 lub 64×32.
 pub fn validate(b: &[u8]) -> Res<(u32, u32)> {
@@ -43,7 +43,7 @@ async fn send(rq: reqwest::RequestBuilder, token: &str, what: &str) -> Res<reqwe
         404 => "To konto nie ma Minecrafta (brak profilu).".into(),
         _ => {
             let m = ["errorMessage", "error", "developerMessage"].iter().find_map(|k| j[k].as_str().filter(|s| !s.is_empty()));
-            format!("{what}: HTTP {code}{}", m.map(|m| format!(" – {m}")).unwrap_or_default())
+            format!("{what}: HTTP {code}{}", m.map(|m| format!(" ({m})")).unwrap_or_default())
         }
     })
 }
@@ -122,8 +122,8 @@ pub async fn mineskin(b: Vec<u8>, v: &str, label: &str) -> Res<String> {
     let t = r.text().await.map_err(net)?;
     let j: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
     match code {
-        429 => return Err("MineSkin: za dużo skinów naraz – spróbuj za minutę.".into()),
-        401 | 403 => return Err("MineSkin odrzucił klucz API – trzeba go zaktualizować w launcherze.".into()),
+        429 => return Err("MineSkin: za dużo skinów naraz. Spróbuj za minutę.".into()),
+        401 | 403 => return Err("MineSkin odrzucił klucz API. Trzeba go zaktualizować w launcherze.".into()),
         _ => {}
     }
     if code >= 300 || j["success"] == false {

@@ -30,7 +30,7 @@ pub struct LaunchAuth {
     pub user_type: &'static str,
 }
 
-pub const RELOGIN: &str = "Sesja wygasła – zaloguj się ponownie.";
+pub const RELOGIN: &str = "Sesja wygasła. Zaloguj się ponownie.";
 
 struct Data {
     active: Option<String>,
@@ -366,7 +366,7 @@ impl Accounts {
         }
         // świeży odczyt: poprzednie odświeżenie mogło już zapisać nowy token
         let a = self.read().by_id(Some(&id)).cloned().ok_or("Nie ma takiego konta.")?;
-        let expired = |e: String| format!("Sesja konta Microsoft wygasła – usuń konto {} i dodaj je ponownie. ({e})", text(&a["name"]));
+        let expired = |e: String| format!("Sesja konta Microsoft wygasła. Usuń konto {} i dodaj je ponownie. ({e})", text(&a["name"]));
         let raw = text(&a["refresh"]);
         let tok = if truthy(&a["encrypted"]) { self.vault.decrypt(&raw).ok_or_else(|| expired("nie można odczytać zapisanego tokenu".into()))? } else { raw };
         let s = msauth::refresh(&MsApp::from_config(), &tok).await.map_err(|e| {
@@ -375,7 +375,7 @@ impl Accounts {
             } else if e.ends_with("HTTP 429") {
                 crate::skin::TOO_MANY.into()
             } else {
-                format!("Nie udało się połączyć z kontem Microsoft – spróbuj ponownie za chwilę. ({e})")
+                format!("Nie udało się połączyć z kontem Microsoft. Spróbuj ponownie za chwilę. ({e})")
             }
         })?;
         let (refresh, enc) = self.vault.encrypt(&s.refresh);
@@ -467,7 +467,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let saved = r#"{"active":"melina:ala","list":[{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t1","tokenEnc":false}]}"#;
         std::fs::write(d.join("accounts.json"), saved).unwrap();
-        let (url, h) = panel(vec![("200 OK", r#"{"email":"a@b.pl"}"#), ("401 Unauthorized", r#"{"error":"Sesja wygasła – zaloguj się ponownie."}"#)]);
+        let (url, h) = panel(vec![("200 OK", r#"{"email":"a@b.pl"}"#), ("401 Unauthorized", r#"{"error":"Sesja wygasła. Zaloguj się ponownie."}"#)]);
         let a = Accounts::new(d.clone(), &url);
         a.logout().unwrap();
         assert_eq!(a.select("melina:ala").await.unwrap()["active"]["name"], "Ala");

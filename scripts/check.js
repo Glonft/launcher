@@ -56,5 +56,48 @@ for (const d of ['renderer', 'src-tauri/src']) {
   }
 }
 
+// 5. tłumaczenia: każdy polski tekst dla gracza (okno, Rust, a gdy obok leży repo panelu, to też jego odpowiedzi) ma wersję
+//    angielską w renderer/i18n.js i nie ma w nim myślnika „ – ” (piszemy osobne zdania albo przecinek).
+const { jsTexts, rustTexts, htmlTexts } = require('./teksty');
+const noDom = { documentElement: {}, body: { nodeType: 0 }, getElementById: () => null, addEventListener() {} };
+const i18n = { window: {}, document: noDom, MutationObserver: class { observe() {} }, NodeFilter: {} };
+vm.runInNewContext(read('renderer/i18n.js'), i18n);
+i18n.window.I18N.set('en');
+const tr = i18n.window.I18N.tr;
+// po czym poznajemy polski: polskie litery albo słowo, które w słowniku stoi tylko po polskiej stronie
+const words = (t) => t.toLowerCase().match(/\p{L}{4,}/gu) || [];
+const dict = jsTexts(read('renderer/i18n.js')).map((x) => x.text);
+const english = new Set(dict.map((t) => tr(t)).filter((t, i) => t !== dict[i]).flatMap(words));
+const polish = new Set(dict.filter((t) => tr(t) !== t).flatMap(words).filter((w) => !english.has(w)));
+const isPolish = (t) => /[ąćęłńóśźż„]/i.test(t) || words(t).some((w) => polish.has(w));
+// nie dla gracza (konsola, porównania w kodzie) albo sklejane z części, które są w słowniku osobno
+const skip = new Set(['Podgląd 3D niedostępny, używam 2D:', 'Błąd podglądu 3D:', 'Za dużo zmian naraz', 'wygasła', 'Logowanie nieudane:', 'BŁĄD:', 'Błąd:',
+  'Język / Language', 'klient HTTP', 'server w config.json', 'adres logowania', 'zablokowany przez administrację{}', 'Popularne {} w Modrinth{}', '{} jest zablokowany przez administrację serwera{}.',
+  // odpowiedzi panelu dla administratora, moda na serwerze i strony z nowym hasłem (ta ma własne tłumaczenia)
+  'Zły klucz serwera.', 'Niepoprawny adres IP.', 'Limit: od 1 do 50 kont.', 'Link wygasł albo został już użyty. Poproś o nowy w launcherze.', 'Konto już nie istnieje.']);
+const code = (t) => /^[a-z]+$|^[#.]|^\S*[./:-]\S*$/.test(t.replace(/[….]+$/, '')); // ścieżki, selektory i nazwy pól
+let texts = 0;
+const need = (where, raw) => {
+  const t = raw.trim();
+  if (!t || skip.has(t) || !isPolish(t) || code(t)) return;
+  texts++;
+  if (/ [–—] /.test(t)) errors.push(`${where}: myślnik w tekście „${t}”`);
+  const sample = t.replaceAll('{}', '7');
+  if (tr(sample) === sample) errors.push(`${where}: brak angielskiego tłumaczenia „${t}” (dopisz w renderer/i18n.js)`);
+  else if (isPolish(tr(sample))) errors.push(`${where}: tłumaczenie „${t}” zostawia polski tekst: „${tr(sample)}”`);
+};
+for (const f of ['renderer.js', 'skin-preview.js', 'theme.js', 'themes.js']) for (const x of jsTexts(read(`renderer/${f}`))) need(`${f}:${x.line}`, x.text);
+for (const t of htmlTexts(html)) need('index.html', t);
+for (const f of fs.readdirSync(path.join(root, 'src-tauri/src')).filter((x) => x.endsWith('.rs'))) {
+  // self.t("po polsku", "po angielsku") ma tłumaczenie na miejscu
+  for (const x of rustTexts(read(`src-tauri/src/${f}`).replace(/self\.t\("[^"]*", "[^"]*"\)/g, 'x'))) need(`${f}:${x.line}`, x.text);
+}
+for (const f of ['player-accounts.js', 'player-skins.js']) {
+  const file = path.join(root, '../panel/app/lib', f);
+  if (!fs.existsSync(file)) continue;
+  const src = fs.readFileSync(file, 'utf8').split('\n').map((l) => (/httpError\(|message:/.test(l) ? l : '')).join('\n');
+  for (const x of jsTexts(src)) need(`panel ${f}:${x.line}`, x.text);
+}
+
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
-console.log(`OK: ${js.length} plików JS, ${box.window.MelinaThemes.length} motywów`);
+console.log(`OK: ${js.length} plików JS, ${box.window.MelinaThemes.length} motywów, ${texts} tekstów z tłumaczeniem`);

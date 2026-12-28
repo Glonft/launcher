@@ -25,7 +25,7 @@ pub async fn fetch(dir: &Path, ui: &Ui, quiet: bool) -> Res<Value> {
                 return Err(format!("Nie można pobrać listy modów: {e}"));
             }
             if !quiet {
-                ui.log(format!("Nie udało się pobrać manifestu ({e}) – używam zapisanej wersji."));
+                ui.log(format!("Nie udało się pobrać manifestu ({e}). Używam zapisanej wersji."));
             }
             Ok(m)
         }

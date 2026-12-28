@@ -135,7 +135,7 @@ impl Updater {
         let t = target.clone();
         if blocking(move || sha512_file(&t)).await?? != want {
             let _ = std::fs::remove_file(&target);
-            return Err("Pobrana aktualizacja ma zły hash – spróbuję później.".into());
+            return Err("Pobrana aktualizacja ma zły hash. Spróbuję później.".into());
         }
         if !in_place {
             return Ok(json!({ "state": "manual", "version": v, "file": target.to_string_lossy() }));

@@ -135,7 +135,7 @@ impl PlayerMods {
     /// Dodaje projekt razem z wymaganymi zależnościami. Zwraca nazwy dodanych.
     pub async fn add_modrinth(&self, project: &str, mc: &str, loader: &str, kind: &'static str) -> Res<Vec<String>> {
         if self.pack.contains(project) {
-            return Err("Ten mod jest już w paczce serwera – nie trzeba go dodawać.".into());
+            return Err("Ten mod jest już w paczce serwera, nie trzeba go dodawać.".into());
         }
         let mut added = vec![];
         // (projekt, rodzaj, przez kogo wymagany, głębokość)
@@ -193,7 +193,7 @@ impl PlayerMods {
         let buf = file(&text(&f["url"])).await?;
         let sha1 = sha1_hex(&buf);
         if f["hashes"]["sha1"].as_str().is_some_and(|h| h != sha1) {
-            return Err(format!("Uszkodzony plik {} – spróbuj jeszcze raz.", text(&f["filename"])));
+            return Err(format!("Uszkodzony plik {}. Spróbuj jeszcze raz.", text(&f["filename"])));
         }
         let name = safe_name(&text(&f["filename"]));
         write_atomic(&self.store(kind).join(&name), &buf)?;
@@ -356,14 +356,14 @@ impl PlayerMods {
         for m in self.list().iter().filter(|m| truthy(&m["enabled"])) {
             let (k, name) = (kind(m), text(&m["name"]));
             if !m["blocked"].is_null() {
-                ui.log(format!("Moje mody: „{name}” jest zablokowany przez administrację – pomijam."));
+                ui.log(format!("Moje mody: „{name}” jest zablokowany przez administrację, pomijam."));
                 continue;
             }
             if k == "mod" && without_mine {
                 continue;
             }
             if k == "mod" && m["modId"].as_str().is_some_and(|i| pack_ids.contains(i)) {
-                ui.log(format!("Moje mody: „{name}” jest już w paczce serwera – używam wersji z paczki."));
+                ui.log(format!("Moje mody: „{name}” jest już w paczce serwera, używam wersji z paczki."));
                 continue;
             }
             let src = self.stored(m);
