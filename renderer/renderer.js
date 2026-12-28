@@ -1448,8 +1448,7 @@ async function saveSkin() {
       if (pickedCape === (cape || null)) pickedCape = undefined;
     }
     skinThrottled = 0;
-    toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę'
-      : skinData.offline && !skinData.command ? 'Zapisano skina – w grze pokaże się po wejściu na serwer' : 'Zapisano skina');
+    toast(skinChanged && capeChanged ? 'Zapisano skina i pelerynę' : capeChanged ? 'Zapisano pelerynę' : 'Zapisano skina');
     showCommand(skinData.offline ? skinData.command : null, skinChanged);
   } catch (e) {
     if (!sameAccount()) return;

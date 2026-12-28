@@ -20,6 +20,8 @@
     'Zaktualizuj': 'Update', 'Później': 'Later', 'Uruchom ponownie i zaktualizuj': 'Restart and update', 'Pokaż plik': 'Show file',
     'Masz najnowszą wersję launchera.': 'You have the latest launcher version.', 'Tryb deweloperski – aktualizacje wyłączone.': 'Developer mode – updates disabled.',
     // Moje mody: sprawdzanie aktualizacji, logowanie
+    'Sprawdzanie aktualizacji…': 'Checking for updates…', 'Aktualizacja nie jest jeszcze pobrana.': 'The update has not been downloaded yet.', 'Zamknij grę przed aktualizacją launchera.': 'Close the game before updating the launcher.', 'Ta aktualizacja jest wymagana przez serwer.': 'This update is required by the server.',
+    'Pobrana aktualizacja ma zły hash – spróbuję później.': 'The downloaded update has a wrong hash – will try again later.',
     'Sprawdzam…': 'Checking…', 'Wszystko aktualne (sprawdzane przez Modrinth).': 'Everything is up to date (checked on Modrinth).', 'Aktualizuj': 'Update',
     'Zapomnij to konto': 'Forget this account', 'Zaloguj na zapamiętane konto': 'Log in to the remembered account', 'Zamknij': 'Close',
     // edytor motywu, ustawienia (0.12)
@@ -64,7 +66,6 @@
     'Zachód słońca nad wydmami': 'Sunset over the dunes', 'Noc nad Meliną': 'Night over Melina', 'Las': 'Forest', 'Głębiny': 'The Deep',
     'Mroźne szczyty': 'Frozen Peaks', 'Pustynia': 'Desert', 'Dostępna aktualizacja launchera': 'Launcher update available',
     'Nie udało się pobrać aktualizacji. Kliknij, aby spróbować ponownie': "Couldn't download the update. Click to try again",
-    'Wymagana aktualizacja do wersji': 'Update required to version',
     // gracze
     'Wczytuję listę graczy…': 'Loading players…', 'Nikogo nie ma – bądź pierwszy!': 'Nobody is online – be the first!',
     'gracz': 'player', 'gracze': 'players', 'graczy': 'players',
@@ -139,7 +140,6 @@
     'Przeciągnij, aby obrócić': 'Drag to rotate',
     'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
     'Bez peleryny': 'No cape', 'To konto nie ma żadnej oficjalnej peleryny.': 'This account has no official capes.', 'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
-    'Zapisano skina – w grze pokaże się po wejściu na serwer': 'Skin saved – it will show in game after you join the server',
     'Zapisywanie skina…': 'Saving skin…',
     'Mojang ogranicza częste zmiany – zapiszę to za chwilę': 'Mojang limits frequent changes – this will be saved shortly', 'Za dużo zmian naraz – odczekaj chwilę i spróbuj ponownie.': 'Too many changes at once – wait a moment and try again.',
     '✔ Skin gotowy, komenda jest już w schowku. W grze na serwerze:': '✔ Skin ready, the command is in your clipboard. In game on the server:',
@@ -165,11 +165,18 @@
   const PATTERNS = [
     [/^Usunąć motyw „(.+)”\?$/, 'Delete theme “$1”?'],
     [/^Dostępna nowa wersja (\S+) – kliknij, aby pobrać$/, 'New version $1 available – click to download'],
+    [/^Wymagana aktualizacja do wersji (\S+)$/, 'Update to version $1 required'],
     [/^Pobieranie aktualizacji… (\d+)%$/, 'Downloading update… $1%'],
+    [/^Pobieranie aktualizacji (\S*)… (\d+)%$/, (m, v, pct) => `Downloading update${v ? ` ${v}` : ''}… ${pct}%`],
+    [/^Pobieranie wersji (\S*)…$/, (m, v) => `Downloading version${v ? ` ${v}` : ''}…`],
+    [/^Wersja (\S+) pobrana do folderu Pobrane$/, 'Version $1 downloaded to Downloads'],
+    [/^Wersja (\S+) pobrana do folderu Pobrane – ten folder nie pozwala na automatyczną podmianę, uruchom nowy plik ręcznie\.$/, 'Version $1 downloaded to Downloads – this folder does not allow automatic replacement, run the new file manually.'],
+    [/^Błąd aktualizacji: (.*)$/, (m, e) => `Update error: ${tr(e) ?? e}`],
+    [/^Serwer wymaga launchera w wersji (\S+) lub nowszej \(masz (\S+)\)\. Zaktualizuj launcher – przycisk na górze okna albo strona serwera\.$/, 'The server requires launcher version $1 or newer (you have $2). Update the launcher – button at the top of the window or the server website.'],
     [/^Kliknij, aby uruchomić ponownie i zainstalować najnowszą wersję$/, 'Click to restart and install the latest version'],
     [/^Wersja (\S+) pobrana do folderu Pobrane – kliknij, aby pokazać plik$/, 'Version $1 downloaded to Downloads – click to show the file'],
-    [/^Dostępna wersja (\S+) – kliknij ikonę obok PL w górnym pasku\.$/, 'Version $1 available – click the icon next to PL in the top bar.'],
-    [/^Wersja (\S+) pobrana – kliknij zieloną ikonę obok PL w górnym pasku\.$/, 'Version $1 downloaded – click the green icon next to PL in the top bar.'],
+    [/^Dostępna wersja (\S+) – kliknij ikonę obok PL w górnym pasku\.$/, 'Version $1 available – click the icon next to EN in the top bar.'],
+    [/^Wersja (\S+) pobrana – kliknij zieloną ikonę obok PL w górnym pasku\.$/, 'Version $1 downloaded – click the green icon next to EN in the top bar.'],
     [/^Usunąć motyw „(.+)”\?$/, 'Delete theme “$1”?'],
     [/^Obecny: (.+)$/, 'Current: $1'],
     [/^Tło: (.+)$/, 'Background: $1'],
@@ -198,8 +205,8 @@
     [/^Lista zmian$/, 'Changelog'],
     [/^Pobieranie:? (.+)$/, 'Downloading $1'],
     [/^Przygotowanie: (.+)$/, 'Preparing: $1'],
-    [/^Błąd: (.+)$/, (m, e) => `Error: ${EN[e] || e}`],
-    [/^Launcher v(\S+) · (.+)$/, (m, v, rest) => `Launcher v${v} · ${EN[rest] || rest}`],
+    [/^Błąd: (.+)$/, (m, e) => `Error: ${tr(e) ?? e}`],
+    [/^Launcher v(\S+(?: \(portable\))?) · (.+)$/, (m, v, rest) => `Launcher v${v} · ${tr(rest) ?? rest}`],
   ];
   const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'TEXTAREA']);
