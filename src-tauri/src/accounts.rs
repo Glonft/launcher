@@ -211,16 +211,16 @@ impl Accounts {
     }
     /// Rejestracja. Panel ze skrzynką wysyła kod: { pending, email, minutes } i konto powstaje dopiero po `confirm_server`.
     /// Panel bez skrzynki (i starszy) zakłada konto od razu.
-    pub async fn register_server(&self, nick: &str, email: &str, password: &str, remember: bool) -> Res<Value> {
-        let r = self.api("register", json!({ "nick": nick, "email": email, "password": password, "confirm": true })).await?;
+    pub async fn register_server(&self, nick: &str, email: &str, password: &str, remember: bool, lang: &str) -> Res<Value> {
+        let r = self.api("register", json!({ "nick": nick, "email": email, "password": password, "confirm": true, "lang": lang })).await?;
         if r["pending"].is_string() { Ok(r) } else { self.save_server(&r, remember) }
     }
     /// Kod z maila kończy rejestrację i loguje na nowe konto.
     pub async fn confirm_server(&self, pending: &str, code: &str, remember: bool) -> Res<Value> {
         self.save_server(&self.api("confirm", json!({ "pending": pending, "code": code })).await?, remember)
     }
-    pub async fn forgot(&self, who: &str) -> Res<Value> {
-        self.api("forgot", json!({ "who": who })).await
+    pub async fn forgot(&self, who: &str, lang: &str) -> Res<Value> {
+        self.api("forgot", json!({ "who": who, "lang": lang })).await
     }
     fn server_token(&self, a: &Value) -> Res<String> {
         let t = a["token"].as_str().ok_or(RELOGIN)?;
@@ -233,9 +233,9 @@ impl Accounts {
             _ => Ok(Value::Null),
         }
     }
-    pub async fn change_email(&self, email: &str) -> Res<Value> {
+    pub async fn change_email(&self, email: &str, lang: &str) -> Res<Value> {
         match self.active_raw() {
-            Some(a) if a["type"] == "melina" => Ok(self.api("email", json!({ "token": self.server_token(&a)?, "email": email })).await?["email"].take()),
+            Some(a) if a["type"] == "melina" => Ok(self.api("email", json!({ "token": self.server_token(&a)?, "email": email, "lang": lang })).await?["email"].take()),
             _ => Err("Zmiana e-maila działa tylko dla konta serwera (logowanie nickiem i hasłem).".into()),
         }
     }
@@ -519,13 +519,13 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let a = Accounts::new(d.clone(), &url);
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let r = rt.block_on(a.register_server("Ala", "a@b.pl", "haslo1234", true)).unwrap();
+        let r = rt.block_on(a.register_server("Ala", "a@b.pl", "haslo1234", true, "en")).unwrap();
         assert_eq!(r["pending"], "id1");
         assert_eq!(a.state()["active"], Value::Null); // bez kodu nie ma konta
         let st = rt.block_on(a.confirm_server("id1", "123456", true)).unwrap();
         assert_eq!(st["active"]["name"], "Ala");
         let [reg, conf] = panel.join().unwrap();
-        assert!(reg.starts_with("POST /api/auth/register ") && reg.contains(r#""confirm":true"#));
+        assert!(reg.starts_with("POST /api/auth/register ") && reg.contains(r#""confirm":true"#) && reg.contains(r#""lang":"en""#));
         assert!(conf.starts_with("POST /api/auth/confirm ") && conf.contains(r#""code":"123456""#) && conf.contains(r#""pending":"id1""#));
         std::fs::remove_dir_all(d).unwrap();
     }
