@@ -193,9 +193,9 @@ impl Accounts {
         let b = crate::skin::texture(&format!("{}textures/{hash}", self.skins_url())).await?;
         Ok(json!({ "dataUrl": data_url("image/png", &b) }))
     }
-    /// Skin zapisany na serwerze: Some(null) = jeszcze żadnego, inaczej { variant, png }.
+    /// Skin zapisany na serwerze: { skin: { variant, png } | null, removed: usunięty przez administratora }.
     pub async fn server_skin(&self, id: &str) -> Res<Option<Value>> {
-        Ok(self.skin_api(id, "skin-get", json!({})).await?.map(|mut r| r["skin"].take()))
+        self.skin_api(id, "skin-get", json!({})).await
     }
     fn save_server(&self, r: &Value, remember: bool) -> Res<Value> {
         let (Some(nick), Some(token)) = (r["nick"].as_str(), r["token"].as_str()) else { return Err("Błąd serwera logowania (pusta odpowiedź).".into()) };

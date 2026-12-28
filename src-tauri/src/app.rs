@@ -457,7 +457,12 @@ impl App {
         let _one = self.skin_lock.lock().await; // nie w trakcie zakładania skina
         let id = text(&acc["id"]);
         let f = self.skin_file(acc, false);
-        let Some(there) = self.accounts.server_skin(&id).await? else { return Ok(()) };
+        let Some(mut r) = self.accounts.server_skin(&id).await? else { return Ok(()) };
+        if truthy(&r["removed"]) { // usunięty w panelu – nie wysyłamy go drugi raz
+            let _ = std::fs::remove_file(&f);
+            return Ok(());
+        }
+        let there = r["skin"].take();
         let here = read_json(&f).unwrap_or(Value::Null);
         if let Some(png) = there["png"].as_str() {
             let v = json!({ "variant": there["variant"], "command": null, "dataUrl": format!("data:image/png;base64,{png}"), "at": now_ms() });
