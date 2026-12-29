@@ -18,8 +18,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Skąd gra ma wziąć skina gracza: panel (konto z hasłem) → skin podany przez serwer gry → Mojang,
- * ale tylko gdy panel potwierdzi konto premium. Sam nick nie wystarcza: ktoś bez premium mógłby mieć nick gracza premium.
+ * Skąd gra ma wziąć skina gracza: panel (konto z hasłem) → skin podany przez serwer gry → Mojang.
+ * Od Mojang po samym nicku tylko wtedy, gdy panel nie zna gracza (gra bez launchera). Konto z hasłem bez skina ma
+ * domyślnego, bo jego nick może należeć do kogoś innego z premium.
  * Metody publiczne woła zmieniona authlib. Klasa używa tylko Javy, a obiekty gry obsługuje przez refleksję,
  * bo nie widzi jej klas.
  */
@@ -39,7 +40,14 @@ public final class Skins {
     private static final Map<String, Cached<String>> PANEL = new ConcurrentHashMap<>();
     private static final Map<String, Cached<String[]>> MOJANG = new ConcurrentHashMap<>();
 
+    /** Odpowiedzi panelu bez skina: konto z hasłem i gracz, którego panel nie zna. */
+    private static final String ACCOUNT = "account";
+    private static final String UNKNOWN = "unknown";
+    private static final Pattern IS_ACCOUNT = Pattern.compile("\"account\"\\s*:\\s*true");
+    private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-f]{32})\"");
+
     private static String root;
+    private static final Map<String, Cached<String>> IDS = new ConcurrentHashMap<>();
     private static File lastFile;
     private static final Properties LAST = new Properties();
     private static volatile long panelDownUntil;
@@ -84,9 +92,11 @@ public final class Skins {
             Object original = ORIGINAL.getOrDefault(key, NONE);
             String found = panel(nick);
             boolean premium = found != null && found.startsWith("premium ");
-            String[] t = found == null || premium ? null : own(found);
-            if (t == null && original != NONE && (premium || !byNick(original, nick))) return original;
+            boolean unknown = UNKNOWN.equals(found);
+            String[] t = found == null || premium || unknown || found.equals(ACCOUNT) ? null : own(found);
+            if (t == null && original != NONE && (premium || unknown || !byNick(original, nick))) return original;
             if (premium) t = mojang(found.substring(8));
+            if (unknown) t = mojangByNick(nick);
             if (t == null) t = new String[]{encode("{}"), null};
             return property(property.getClass().getClassLoader(), t[0], t[1]);
         } catch (Throwable e) {
@@ -110,7 +120,7 @@ public final class Skins {
 
     // ---------- źródła skinów: { value, signature } albo null ----------
 
-    /** Odpowiedź panelu: "slim <hash>", "default <hash>", "premium <id konta>" albo null (domyślny skin). */
+    /** Odpowiedź panelu: "slim <hash>", "default <hash>", "premium <id konta>", ACCOUNT, UNKNOWN albo null (panel nie odpowiada). */
     private static String panel(String nick) {
         long now = System.currentTimeMillis();
         Cached<String> c = PANEL.get(nick);
@@ -118,12 +128,13 @@ public final class Skins {
         String found = null;
         if (now >= panelDownUntil) {
             try {
-                String json = orEmpty(fetch(root + nick + ".json"));
+                String json = fetch(root + nick + ".json", true);
                 Matcher m = TEXTURE.matcher(json);
                 Matcher p = PREMIUM.matcher(json);
                 if (m.find()) found = m.group(1) + " " + m.group(2);
                 else if (p.find()) found = "premium " + p.group(1);
                 remember(nick, found);
+                if (found == null) found = IS_ACCOUNT.matcher(json).find() ? ACCOUNT : UNKNOWN;
             } catch (IOException e) {
                 System.err.println("[Skiny] Panel nie odpowiada (" + e + "), zostaja ostatnio pobrane skiny.");
                 panelDownUntil = System.currentTimeMillis() + 60_000;
@@ -149,7 +160,7 @@ public final class Skins {
         String[] t = null;
         long minutes = 10;
         try {
-            String profile = orEmpty(fetch("https://sessionserver.mojang.com/session/minecraft/profile/" + id + "?unsigned=false"));
+            String profile = orEmpty(fetch("https://sessionserver.mojang.com/session/minecraft/profile/" + id + "?unsigned=false", false));
             Matcher v = VALUE.matcher(profile);
             Matcher s = SIGNATURE.matcher(profile);
             if (v.find() && s.find()) t = new String[]{v.group(1), s.group(1)};
@@ -160,6 +171,25 @@ public final class Skins {
         return t;
     }
 
+    /** Skin gracza premium o tym nicku albo null. Błąd sieci zapamiętujemy krócej niż brak takiego gracza. */
+    private static String[] mojangByNick(String nick) {
+        long now = System.currentTimeMillis();
+        Cached<String> c = IDS.get(nick);
+        if (c == null || c.until <= now) {
+            String id = null;
+            long minutes = 10;
+            try {
+                Matcher m = ID.matcher(orEmpty(fetch("https://api.mojang.com/users/profiles/minecraft/" + nick, false)));
+                if (m.find()) id = m.group(1);
+            } catch (IOException e) {
+                minutes = 1;
+            }
+            c = new Cached<>(id, now + minutes * 60_000);
+            IDS.put(nick, c);
+        }
+        return c.value == null ? null : mojang(c.value);
+    }
+
     /** Czy serwer gry podał skina gracza premium o tym nicku (robią tak mody, które same szukają skina po nicku). */
     private static boolean byNick(Object original, String nick) throws ReflectiveOperationException {
         String json = new String(Base64.getMimeDecoder().decode((String) get(original, "value")), StandardCharsets.UTF_8);
@@ -167,16 +197,17 @@ public final class Skins {
         return m.find() && m.group(1).equalsIgnoreCase(nick);
     }
 
-    /** Treść odpowiedzi albo null, gdy nie ma takiego gracza. */
-    private static String fetch(String url) throws IOException {
+    /** Treść odpowiedzi albo null, gdy nie ma takiego gracza (missing = oddaj wtedy treść odpowiedzi 404). */
+    private static String fetch(String url, boolean missing) throws IOException {
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
         c.setConnectTimeout(4000);
         c.setReadTimeout(4000);
         c.setRequestProperty("User-Agent", "MelinaSMP-Launcher");
         int code = c.getResponseCode();
-        if (code == 404 || code == 204) return null;
-        if (code != 200) throw new IOException("HTTP " + code);
-        try (InputStream in = c.getInputStream()) {
+        if (code == 204 || code == 404 && !missing) return null;
+        if (code != 200 && code != 404) throw new IOException("HTTP " + code);
+        try (InputStream in = code == 200 ? c.getInputStream() : c.getErrorStream()) {
+            if (in == null) return "";
             return new String(in.readNBytes(64 * 1024), StandardCharsets.UTF_8);
         }
     }
