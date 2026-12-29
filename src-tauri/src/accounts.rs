@@ -69,6 +69,13 @@ fn ok(status: u16, j: Value) -> Res<Value> {
     Err(j["error"].as_str().map(Into::into).unwrap_or_else(|| format!("Błąd serwera logowania ({status}).")))
 }
 
+async fn mojang_face(who: &str) -> Value {
+    match crate::skin::public_skin(who).await {
+        Ok(Some(d)) => json!({ "dataUrl": d }),
+        Ok(None) => json!({}),
+        Err(_) => json!({ "head": who }),
+    }
+}
 impl Accounts {
     pub fn new(dir: PathBuf, auth_url: &str) -> Self {
         let s = Accounts {
@@ -186,18 +193,25 @@ impl Accounts {
     pub fn skins_url(&self) -> String {
         if self.auth_url.is_empty() { String::new() } else { format!("{}/api/auth/skins/", self.auth_url) }
     }
-    /// Skin gracza z listy, taki sam jak w grze: { dataUrl } (konto z hasłem), { premium: id } (skin od Mojang) albo {} (domyślny).
+    /// Skin gracza z listy, taki sam jak w grze: { dataUrl } albo {} (domyślny).
+    /// Gdy panel nie zna gracza (wchodzi bez launchera), skin jest od Mojang po samym nicku.
+    /// { head: id albo nick } = Mojang nie odpowiada, główkę da mc-heads (bywa, że pokazuje Steve'a mimo skina, stąd dopiero druga w kolejce).
     pub async fn player_skin(&self, nick: &str) -> Res<Value> {
-        if self.auth_url.is_empty() || !re!(r"^[A-Za-z0-9_]{3,16}$").is_match(nick) {
+        if !re!(r"^[A-Za-z0-9_]{3,16}$").is_match(nick) {
             return Ok(json!({}));
+        }
+        if self.auth_url.is_empty() {
+            return Ok(mojang_face(nick).await);
         }
         let r = http().get(format!("{}{nick}.json", self.skins_url())).timeout(Duration::from_secs(12)).send().await.map_err(net)?;
         if r.status().as_u16() == 404 {
-            return Ok(json!({}));
+            // konto z hasłem bez skina nie dostaje skina gracza premium o tym samym nicku
+            let account = r.json::<Value>().await.is_ok_and(|j| j["account"] == true);
+            return Ok(if account { json!({}) } else { mojang_face(nick).await });
         }
         let j: Value = r.error_for_status().map_err(net)?.json().await.map_err(net)?;
         if let Some(id) = j["premium"].as_str().filter(|x| re!(r"^[0-9a-f]{32}$").is_match(x)) {
-            return Ok(json!({ "premium": id }));
+            return Ok(mojang_face(id).await);
         }
         let Some(hash) = ["slim", "default"].iter().find_map(|k| j["textures"][k].as_str()).filter(|h| is_sha1(h)) else { return Ok(json!({})) };
         let b = crate::skin::texture(&format!("{}textures/{hash}", self.skins_url())).await?;
@@ -485,7 +499,7 @@ mod tests {
             answers.into_iter().map(|(status, body)| {
                 let (mut c, _) = l.accept().unwrap();
                 let (mut got, mut buf) = (String::new(), [0u8; 4096]);
-                while !got.ends_with('}') {
+                while !(got.ends_with('}') || got.starts_with("GET ") && got.ends_with("\r\n\r\n")) {
                     let n = c.read(&mut buf).unwrap();
                     assert!(n > 0, "urwane zapytanie: {got}");
                     got += &String::from_utf8_lossy(&buf[..n]);
@@ -553,6 +567,26 @@ mod tests {
         assert!(h.join().unwrap()[0].starts_with("POST /api/auth/ban "));
         assert_eq!(ban_of("Błąd"), None);
         std::fs::remove_dir_all(d).unwrap();
+    }
+    #[tokio::test]
+    async fn glowka_konta_z_haslem_bez_skina() {
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        let (url, h) = panel(vec![("404 Not Found", r#"{"error":"Ten gracz nie ma skina.","account":true}"#)]);
+        let a = Accounts::new(d, &url);
+        assert_eq!(a.player_skin("Notch").await.unwrap(), json!({})); // Steve, nie skin gracza premium o tym nicku
+        assert_eq!(a.player_skin("zły nick").await.unwrap(), json!({})); // bez pytania panelu
+        assert!(h.join().unwrap()[0].starts_with("GET /api/auth/skins/Notch.json "));
+    }
+    /// Prawdziwy panel i Mojang: PLAYERS="nick nick" cargo test --release --lib glowki_na_zywo -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn glowki_na_zywo() {
+        let a = Accounts::new(std::env::temp_dir(), "https://melinasmp-api.duckdns.org");
+        let mut out = json!({});
+        for n in std::env::var("PLAYERS").unwrap().split(' ') {
+            out[n] = a.player_skin(n).await.unwrap();
+        }
+        println!("WYNIK {out}");
     }
     #[test]
     fn rejestracja_z_kodem_z_maila() {

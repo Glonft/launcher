@@ -31,7 +31,12 @@ function cutHead(url) {
       const k = img.width / 64;
       g.imageSmoothingEnabled = false;
       g.drawImage(img, 8 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8);
-      g.drawImage(img, 40 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8); // czapka
+      // czapka; w dawnych skinach 64×32 bywa zamalowana w całości i gra jej wtedy nie pokazuje
+      const hat = el('canvas', { width: 8, height: 8 }).getContext('2d');
+      hat.imageSmoothingEnabled = false;
+      hat.drawImage(img, 40 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8);
+      const solid = img.height * 2 === img.width && hat.getImageData(0, 0, 8, 8).data.every((v, i) => i % 4 !== 3 || v > 127);
+      if (!solid) g.drawImage(hat.canvas, 0, 0);
       resolve(c.toDataURL('image/png'));
     };
     img.src = url;
@@ -1769,10 +1774,10 @@ function playerCard(name) {
   playerFace(name).then((src) => { img.src = src; }, () => img.onerror());
   return el('div', { className: 'player-card' }, img, el('span', { textContent: name }));
 }
-/** Główka z tego samego skina, który widać w grze. Sam nick nie wystarcza: może go mieć i konto z hasłem, i cudze premium. */
+/** Główka z tego samego skina, który widać w grze. Po samym nicku tylko u gracza, którego panel nie zna (gra bez launchera). */
 async function playerFace(name) {
   const s = await L.playerSkin(name);
-  return s.premium ? headUrl(s.premium, 96) : cutHead(s.dataUrl || 'steve.png');
+  return s.head ? headUrl(s.head, 96) : cutHead(s.dataUrl || 'steve.png');
 }
 /** Po ponownym otwarciu listy: ktoś mógł w międzyczasie zmienić skina. */
 function refreshFaces() {

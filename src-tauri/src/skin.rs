@@ -6,7 +6,10 @@ use crate::re;
 use crate::util::*;
 use reqwest::multipart::{Form, Part};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const API: &str = "https://api.minecraftservices.com/minecraft/profile";
 /// Mojang odrzucił token (tylko wtedy ma sens zalogowanie się od nowa).
@@ -69,6 +72,40 @@ fn parse_profile(p: &Value) -> Value {
 }
 pub async fn texture(url: &str) -> Res<Vec<u8>> {
     get_bytes(url, 1024 * 1024, "za duży plik").await.map_err(|e| format!("Nie udało się pobrać skina ({e})"))
+}
+
+/// Adres skina z odpowiedzi serwera sesji Mojang (None = gracz ma domyślnego skina).
+fn session_skin(profile: &Value) -> Option<String> {
+    let p = arr(&profile["properties"]).iter().find(|p| p["name"] == "textures")?;
+    let t: Value = serde_json::from_slice(&unb64(p["value"].as_str()?).ok()?).ok()?;
+    let hash = t["textures"]["SKIN"]["url"].as_str()?.strip_prefix("http")?.trim_start_matches('s').strip_prefix("://textures.minecraft.net/texture/")?;
+    hash.bytes().all(|c| c.is_ascii_hexdigit()).then(|| format!("https://textures.minecraft.net/texture/{hash}"))
+}
+/// Publiczny skin gracza premium (id albo nick) prosto od Mojang. None = nie ma takiego gracza albo ma domyślnego skina.
+/// Wynik jest pamiętany 10 minut, bo Mojang ogranicza liczbę zapytań.
+pub async fn public_skin(who: &str) -> Res<Option<String>> {
+    static CACHE: Mutex<BTreeMap<String, (Instant, Option<String>)>> = Mutex::new(BTreeMap::new());
+    let key = who.to_lowercase();
+    if let Some((at, s)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        if at.elapsed() < Duration::from_secs(600) {
+            return Ok(s.clone());
+        }
+    }
+    let get = |url: String| async move {
+        let r = http().get(url).timeout(Duration::from_secs(12)).send().await.map_err(net)?;
+        if matches!(r.status().as_u16(), 204 | 404) {
+            return Ok::<Value, String>(Value::Null);
+        }
+        r.error_for_status().map_err(net)?.json().await.map_err(net)
+    };
+    let id = if who.len() == 32 { who.to_string() } else { text(&get(format!("https://api.mojang.com/users/profiles/minecraft/{who}")).await?["id"]) };
+    let url = if id.is_empty() { None } else { session_skin(&get(format!("https://sessionserver.mojang.com/session/minecraft/profile/{id}")).await?) };
+    let skin = match url {
+        Some(u) => Some(data_url("image/png", &texture(&u).await?)),
+        None => None,
+    };
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (Instant::now(), skin.clone()));
+    Ok(skin)
 }
 
 /// Stan dla okna skina: skin i wszystkie peleryny pobierane naraz.
@@ -386,6 +423,15 @@ mod tests {
         let mut out = std::io::Cursor::new(Vec::new());
         img.write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
+    }
+    #[test]
+    fn skin_z_serwera_sesji() {
+        let p = |t: &str| json!({ "properties": [{ "name": "textures", "value": b64(t.as_bytes()) }] });
+        let ok = Some("https://textures.minecraft.net/texture/ab12".to_string());
+        assert_eq!(session_skin(&p(r#"{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/ab12"}}}"#)), ok);
+        assert_eq!(session_skin(&p(r#"{"textures":{"SKIN":{"url":"http://zly.test/texture/ab12"}}}"#)), None);
+        assert_eq!(session_skin(&p(r#"{"textures":{}}"#)), None);
+        assert_eq!(session_skin(&Value::Null), None);
     }
     #[test]
     fn zapisane_skiny() {
