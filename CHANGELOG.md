@@ -8,6 +8,10 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.16.4 – 29.12.2026
+- Po wylogowaniu kursor zostaje w polu nicku
+- W polu hasła jest tylko jedno oko
+
 ## 0.16.3 – 28.12.2026
 - Okno logowania pokazuje dwa ostatnio używane konta
 - Okno „Co nowego” pokazuje się dopiero po zalogowaniu, a nie za oknem logowania

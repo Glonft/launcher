@@ -1,7 +1,7 @@
 {
   "name": "melinasmp-launcher",
   "productName": "MelinaSMP Launcher",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "MelinaSMP Launcher",
   "main": "main.js",
   "scripts": {
