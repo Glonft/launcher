@@ -1172,7 +1172,7 @@ function refreshPreview() {
   const cape = capeId && skinData.capes.find((c) => c.id === capeId);
   // konto bez własnego skina: Steve zamiast pustego miejsca
   const steve = variant() === 'slim' ? 'steve-slim.png' : 'steve.png';
-  preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null);
+  preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null, shownCosmetics());
   const worn = pickedSkin ? pickedSkin.id : skinData.savedId;
   for (const t of $('saved-skins').querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
 }
@@ -1186,7 +1186,7 @@ function wearSkin(s) {
   pickedSkin = s.id === skinData.savedId && !skinSaving ? null : s;
   setVariant(s.variant);
   pickedCape = skinData.offline ? undefined : skinCape(s);
-  refreshPreview();
+  renderCosmetics();
   scheduleSkinSave();
 }
 async function deleteSkin(s) {
@@ -1416,7 +1416,7 @@ function applySkinData(data) {
   if (accountsState.active && accountsState.active.name === data.name) updateHead(accountsState.active, data.dataUrl);
   setVariant(data.variant);
   renderSaved();
-  refreshPreview();
+  renderCosmetics(); // razem z podglądem i pelerynami z konta
   showCommand(data.offline ? data.command : null);
 }
 function ensurePreview() {
@@ -1447,6 +1447,7 @@ function forgetSkin(a) {
   for (const id of ['skin-error', 'skin-status']) $(id).textContent = '';
   renderSaved();
   showCommand(null);
+  renderCosmetics();
   if (preview) preview.show(null, false, null);
 }
 async function openSkin() {
@@ -1569,7 +1570,7 @@ async function saveSkin() {
     if (sameAccount()) {
       status('');
       renderSaved();
-      refreshPreview();
+      renderCosmetics();
     }
     if (!failed && hasChanges()) scheduleSkinSave();
   }
@@ -2401,7 +2402,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- strony (zamiast okien): pasek boczny przełącza zawartość obok ----------
 const PAGES = {
-  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); loadCosmetics(); return openSkin(); }, leave: () => { closeSkinEdit(); preview.setActive(false); } },
+  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); loadCosmetics(); return openSkin(); }, leave: () => { closeSkinEdit(); preview.setActive(false); if (cosTry.size) { cosTry.clear(); renderCosmetics(); } } },
   home: { el: 'page-home' },
   players: { el: 'players-dialog', enter: () => openPlayers(), leave: () => closePlayers() },
   news: { el: 'page-news' },
@@ -2468,18 +2469,21 @@ for (const b of document.querySelectorAll('.rail [data-page]')) b.addEventListen
 markRail();
 
 // ---------- Kosmetyki (na stronie ze skinami, pod zapisanymi skinami) ----------
-// Panel mówi, co gracz ma. Tu dostajemy tylko obrazek z obrotem postaci (36 klatek, 6 w rzędzie), nigdy model.
+// Panel mówi, co gracz ma. Modele służą tylko do podglądu: założyć można jedynie to, co panel uzna za posiadane.
 const COS_FRAMES = 36;
 const COS_COLUMNS = 6;
-const COS_BACK = new Set(['cape', 'wings']); // te pokazujemy od tyłu
+const COS_CHUNK = 20; // tyle modeli panel daje naraz
 const NO_COSMETICS = { categories: [], list: [] };
 let cosmetics = NO_COSMETICS;
 let cosSeq = 0;
-const cosImages = new Map(); // plik → obietnica obrazka
+const cosImages = new Map(); // plik → obietnica obrazka (starszy panel)
+const cosModels = new Map(); // nazwa modelu (look) → model
+const cosTry = new Map(); // kategoria → id kosmetyku przymierzanego tylko w podglądzie
 const cosBoxes = new Map(); // kategoria → { section, title, tiles }: zostają, żeby odświeżenie nie przerywało zwijania
 
 function forgetCosmetics() {
   cosmetics = NO_COSMETICS;
+  cosTry.clear();
   cosSeq++;
   $('cos-msg').textContent = '';
   renderCosmetics();
@@ -2490,48 +2494,113 @@ async function loadCosmetics() {
   try {
     const r = await L.cosmetics();
     if (seq !== cosSeq) return;
-    if (JSON.stringify(r || NO_COSMETICS) === JSON.stringify(cosmetics)) return; // nic nowego, nic nie mignie
-    cosmetics = r || NO_COSMETICS;
-    $('cos-msg').textContent = '';
-    renderCosmetics();
+    if (JSON.stringify(r || NO_COSMETICS) !== JSON.stringify(cosmetics)) { // bez zmian nic nie mignie
+      cosmetics = r || NO_COSMETICS;
+      $('cos-msg').textContent = '';
+      renderCosmetics();
+    }
+    await loadCosModels();
   } catch { /* bez połączenia zostaje to, co widać; o błędzie mówi reszta strony */ }
 }
-/** Postać z obrazka: obraca się po najechaniu myszą albo po wejściu klawiaturą. */
-function cosmeticFigure(c, tile) {
+/** Dociąga modele, których jeszcze nie ma; po każdej porcji uzupełnia kafelki i podgląd. */
+async function loadCosModels() {
+  const missing = cosmetics.list.filter((c) => c.look && !cosModels.has(c.look));
+  for (let i = 0; i < missing.length; i += COS_CHUNK) {
+    const part = missing.slice(i, i + COS_CHUNK);
+    const r = await L.cosmeticLooks(part.map((c) => c.id));
+    for (const c of part) if (r.models[c.id]) cosModels.set(c.look, r.models[c.id]);
+    renderCosmetics();
+  }
+}
+/** Modele na postaci: przymierzany kosmetyk zastępuje założony z tej samej kategorii. */
+function shownCosmetics() {
+  const list = cosmetics.list.filter((c) => (cosTry.has(c.category) ? cosTry.get(c.category) === c.id : c.worn));
+  return list.map((c) => cosModels.get(c.look)).filter(Boolean);
+}
+/** Sam kosmetyk, bez postaci. Bez modelu (starszy panel) albo bez 3D: klatka z obrazka od panelu. */
+function cosmeticFigure(c) {
   const fig = el('div', { className: 'cos-fig' });
-  if (!cosImages.has(c.preview)) cosImages.set(c.preview, L.cosmeticImage(c.id, c.preview));
-  cosImages.get(c.preview).then((url) => { fig.style.backgroundImage = `url("${url}")`; }, () => cosImages.delete(c.preview));
-  let i = COS_BACK.has(c.category) ? 21 : 3;
-  const show = () => { fig.style.backgroundPosition = `${((i % COS_COLUMNS) / (COS_COLUMNS - 1)) * 100}% ${(Math.floor(i / COS_COLUMNS) / (COS_FRAMES / COS_COLUMNS - 1)) * 100}%`; };
-  let timer = null;
-  const stop = () => { clearInterval(timer); timer = null; };
-  const spin = () => { if (!timer) timer = setInterval(() => { if (!fig.isConnected) { stop(); return; } i = (i + 1) % COS_FRAMES; show(); }, 80); };
-  tile.addEventListener('mouseenter', spin);
-  tile.addEventListener('mouseleave', stop);
-  tile.addEventListener('focusin', spin);
-  tile.addEventListener('focusout', stop);
-  show();
+  const flat = () => {
+    if (!cosImages.has(c.preview)) cosImages.set(c.preview, L.cosmeticImage(c.id, c.preview));
+    cosImages.get(c.preview).then((url) => { fig.classList.add('sheet'); fig.style.backgroundImage = `url("${url}")`; }, () => cosImages.delete(c.preview));
+    const i = COS_BACK.has(c.category) ? 21 : 3;
+    fig.style.backgroundPosition = `${((i % COS_COLUMNS) / (COS_COLUMNS - 1)) * 100}% ${(Math.floor(i / COS_COLUMNS) / (COS_FRAMES / COS_COLUMNS - 1)) * 100}%`;
+  };
+  const m = cosModels.get(c.look);
+  if (m) cosmeticThumb(c.look, m, c.category).then((url) => { fig.style.backgroundImage = `url("${url}")`; }, flat);
+  else if (!c.look) flat();
   return fig;
 }
 function cosmeticTile(c, en) {
   const name = (en ? c.nameEn : c.name) || c.name;
-  const wear = el('button', { className: 'wear', title: c.owned ? (c.worn ? 'Zdejmij' : 'Załóż') : 'Nie masz tego kosmetyku' });
-  if (c.owned) { wear.setAttribute('aria-pressed', String(c.worn)); wear.onclick = () => equipCosmetic(c); } else wear.setAttribute('aria-disabled', 'true');
-  const tick = svgIcon('m6 12.5 4 4 8-9', 14);
-  tick.className = 'tick';
-  const lock = svgIcon('M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3', 14);
-  lock.className = 'cos-lock';
-  const card = el('div', { className: `saved-skin${c.worn ? ' selected' : ''}` }, wear, c.owned ? tick : lock);
-  wear.append(cosmeticFigure(c, card));
-  return el('div', { className: `cos-tile${c.owned ? '' : ' locked'}` }, card, el('span', { className: 'cos-name', textContent: name, title: name }));
+  const trying = cosTry.get(c.category) === c.id;
+  const wear = el('button', { className: 'wear', title: c.owned ? (c.worn ? 'Zdejmij' : 'Załóż') : trying ? 'Zdejmij z podglądu' : 'Pokaż na postaci' });
+  wear.setAttribute('aria-pressed', String(c.owned ? c.worn : trying));
+  wear.onclick = () => (c.owned ? equipCosmetic(c) : tryCosmetic(c));
+  wear.append(cosmeticFigure(c));
+  const card = el('div', { className: `saved-skin${c.owned && c.worn ? ' selected' : ''}${trying ? ' trying' : ''}` }, wear);
+  if (c.owned) {
+    const got = svgIcon('m6 12.5 4 4 8-9', 16);
+    got.className = 'cos-got';
+    got.title = 'Zdobyty';
+    card.append(got);
+  } else if (c.sale) {
+    // sklepu jeszcze nie ma, przycisk tylko o tym mówi
+    card.append(el('button', { className: 'accent-btn cos-buy', textContent: 'Kup', onclick: () => toast('Sklep jeszcze nie działa', 'info') }));
+  } else if (c.sale === false) card.append(el('span', { className: 'cos-event', textContent: 'Z eventu' }));
+  return el('div', { className: 'cos-tile' }, card, el('span', { className: 'cos-name', textContent: name, title: name }));
+}
+const wornCape = () => cosmetics.list.find((c) => c.category === 'cape' && c.worn);
+/** Oryginalna peleryna z konta Minecraft. Zaznaczona jest tylko wtedy, gdy nie zasłania jej peleryna z launchera. */
+function mojangCapeTile(m) {
+  const on = !wornCape() && effectiveCapeId() === m.id;
+  const wear = el('button', { className: 'wear', title: on ? 'Zdejmij' : 'Załóż' });
+  wear.setAttribute('aria-pressed', String(on));
+  wear.onclick = () => wearMojangCape(m.id, !on);
+  const fig = el('div', { className: 'cos-fig' });
+  cosmeticThumb(`mojang:${m.id}`, { cape: 0, textures: [m.dataUrl.split(',')[1]] }, 'cape').then((url) => { fig.style.backgroundImage = `url("${url}")`; }, () => {
+    const c = el('canvas', { width: 10, height: 16 });
+    drawCapeThumb(c, m.dataUrl);
+    fig.replaceWith(c);
+  });
+  wear.append(fig);
+  const got = svgIcon('m6 12.5 4 4 8-9', 16);
+  got.className = 'cos-got';
+  got.title = 'Zdobyty';
+  return el('div', { className: 'cos-tile' }, el('div', { className: `saved-skin${on ? ' selected' : ''}` }, wear, got), el('span', { className: 'cos-name', textContent: m.name, title: m.name }));
+}
+/** Zakłada albo zdejmuje pelerynę z konta Minecraft. Peleryna z launchera wtedy schodzi, bo naraz widać tylko jedną. */
+function wearMojangCape(id, on) {
+  $('skin-error').textContent = '';
+  cosTry.delete('cape');
+  pickedCape = on ? id : null;
+  if (on && preview) preview.turn(true);
+  renderSaved(); // noszony skin jest na liście razem z peleryną
+  const mine = wornCape();
+  if (mine) equipCosmetic(mine); else renderCosmetics();
+  scheduleSkinSave();
+}
+/** Przymierza kosmetyk tylko na podglądzie; drugie kliknięcie go zdejmuje. Panel nic o tym nie wie. */
+function tryCosmetic(c) {
+  $('cos-msg').textContent = '';
+  if (cosTry.get(c.category) === c.id) cosTry.delete(c.category);
+  else {
+    cosTry.set(c.category, c.id);
+    if (preview) preview.turn(COS_BACK.has(c.category));
+  }
+  renderCosmetics();
 }
 /** Kategoria pojawia się dopiero wtedy, gdy coś w niej jest. Nazwy i kolejność podaje panel. */
 function renderCosmetics() {
   const en = I18N.get() === 'en';
   const shown = [];
-  for (const cat of cosmetics.categories) {
+  const capes = (skinData && skinData.capes) || [];
+  // bez panelu (albo bez jego kategorii) peleryny z konta i tak mają swoje miejsce
+  const categories = cosmetics.categories.some((c) => c.id === 'cape') ? cosmetics.categories : [{ id: 'cape', name: 'Peleryny', nameEn: 'Capes' }, ...cosmetics.categories];
+  for (const cat of categories) {
     const list = cosmetics.list.filter((c) => c.category === cat.id);
-    if (!list.length) continue;
+    const own = cat.id === 'cape' ? capes : [];
+    if (!list.length && !own.length) continue;
     let b = cosBoxes.get(cat.id);
     if (!b) {
       const title = el('span', { className: 'cos-name' });
@@ -2544,15 +2613,18 @@ function renderCosmetics() {
       cosBoxes.set(cat.id, b);
     }
     b.title.textContent = en ? cat.nameEn : cat.name;
-    b.tiles.replaceChildren(...list.map((c) => cosmeticTile(c, en)));
+    b.tiles.replaceChildren(...list.map((c) => cosmeticTile(c, en)), ...own.map(mojangCapeTile));
     shown.push(b.section);
   }
   $('cosmetics').replaceChildren(...shown);
+  refreshPreview();
 }
 async function equipCosmetic(c) {
   $('cos-msg').textContent = '';
   const seq = ++cosSeq;
   const before = cosmetics;
+  cosTry.delete(c.category);
+  if (!c.worn && preview) preview.turn(COS_BACK.has(c.category));
   // zmiana widoczna od razu; ostatnie słowo ma panel
   cosmetics = { ...before, list: before.list.map((x) => (x.id === c.id ? { ...x, worn: !c.worn } : x.category === c.category ? { ...x, worn: false } : x)) };
   renderCosmetics();

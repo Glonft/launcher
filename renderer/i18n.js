@@ -28,7 +28,8 @@
     'Sprawdzam…': 'Checking…', 'Wszystko aktualne (sprawdzane przez Modrinth).': 'Everything is up to date (checked on Modrinth).', 'Aktualizuj': 'Update',
     'Zapomnij to konto': 'Forget this account', 'Zaloguj na zapamiętane konto': 'Log in to the remembered account', 'Zamknij': 'Close',
     // edytor motywu, ustawienia (0.12)
-    'Załóż': 'Wear', 'Zdejmij': 'Take off', 'Nie masz tego kosmetyku.': "You don't have this cosmetic.", 'Nie masz tego kosmetyku': "You don't have this cosmetic",
+    'Załóż': 'Wear', 'Zdejmij': 'Take off', 'Nie masz tego kosmetyku.': "You don't have this cosmetic.",
+    'Peleryny': 'Capes', 'Zdejmij z podglądu': 'Remove from preview', 'Pokaż na postaci': 'Show on character', 'Zdobyty': 'Owned', 'Kup': 'Buy', 'Z eventu': 'From an event', 'Sklep jeszcze nie działa': 'The shop is not open yet',
     'Kosmetyki są teraz niedostępne.': 'Cosmetics are unavailable right now.', 'Nie udało się wczytać obrazka.': "Couldn't load the image.",
     'Motywy': 'Themes', 'Motywy launchera': 'Launcher themes', 'Własny motyw': 'Custom theme', 'Zmień kolory i tło': 'Change colours and background', 'Ustaw własne kolory i tło': 'Set your own colours and background', 'Motyw serwera': 'Server theme',
     'Edytor motywu': 'Theme editor', 'Palety': 'Palettes', 'Tła': 'Backgrounds', 'Efekty': 'Effects', 'Ogólne': 'General', 'Zapisz i zamknij': 'Save and close',

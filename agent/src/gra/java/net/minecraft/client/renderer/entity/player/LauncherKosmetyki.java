@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -29,13 +30,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BinaryOperator;
 
 /**
  * Warstwa z kosmetykami na modelu gracza. Klasę tworzy w grze {@link Kosmetyki#attach}, dlatego jest jedna, bez klas
  * wewnętrznych i lambd. Model przygotowuje panel (app/lib/bbmodel.js) w układzie Blockbencha: 1 = piksel, y w górę.
+ * Zwykłej peleryny nie rysujemy sami: podajemy grze jej teksturę ({@link #apply}), więc jest dokładnie taka jak w Minecrafcie.
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
-public final class LauncherKosmetyki extends RenderLayer {
+public final class LauncherKosmetyki extends RenderLayer implements BinaryOperator<Object> {
     /** Liczb na wierzchołek (x, y, z, u, v), ściankę (tekstura, wektor, 4 wierzchołki) i kość w klatce (obrót, przesunięcie, skala). */
     private static final int VERTEX = 5, QUAD = 4 + 4 * VERTEX, FRAME = 9;
     private static final int IDLE = 0, RUN = 1, FLY = 2;
@@ -46,6 +49,9 @@ public final class LauncherKosmetyki extends RenderLayer {
 
     // ten sam obiekt służy też za wczytany model (osobna klasa wymagałaby osobnego tworzenia w grze)
     private boolean broken, hideElytra, hideHelmet;
+    /** cape = kategoria peleryn, vanilla = tekstura zwykłej peleryny, wings = ma na niej też elytrę. */
+    private boolean cape, wings;
+    private ResourceLocation vanilla;
     private ResourceLocation[] textures;
     private int[] parents;
     private String[] parts;
@@ -56,6 +62,24 @@ public final class LauncherKosmetyki extends RenderLayer {
 
     public LauncherKosmetyki(RenderLayerParent parent) {
         super(parent);
+        if (parent != null) Kosmetyki.self(Minecraft.getInstance().getUser().getName());
+    }
+
+    /** Skin gracza → ten sam skin z peleryną z launchera zamiast tej z konta Mojang, więc nigdy nie widać dwóch naraz. */
+    @Override
+    public Object apply(Object player, Object skin) {
+        String[] worn = Kosmetyki.worn(((Entity) player).getScoreboardName());
+        if (worn == null) return skin;
+        for (String name : worn) {
+            LauncherKosmetyki m = model(name);
+            if (m == null || !m.cape) continue;
+            PlayerSkin s = (PlayerSkin) skin;
+            // bez elytry na teksturze peleryny zostaje ta z konta albo zwykła, inaczej byłaby niewidzialna
+            ResourceLocation elytra = m.wings ? m.vanilla : s.elytraTexture() != null ? s.elytraTexture() : s.capeTexture() != null ? s.capeTexture()
+                    : ResourceLocation.withDefaultNamespace("textures/entity/elytra.png");
+            return new PlayerSkin(s.texture(), s.textureUrl(), m.vanilla, elytra, s.model(), s.secure());
+        }
+        return skin;
     }
 
     @Override
@@ -67,7 +91,7 @@ public final class LauncherKosmetyki extends RenderLayer {
         int overlay = LivingEntityRenderer.getOverlayCoords(player, 0);
         for (String name : worn) {
             LauncherKosmetyki m = model(name);
-            if (m == null || m.hideElytra && player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)
+            if (m == null || m.vanilla != null || m.hideElytra && player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)
                     || m.hideHelmet && !player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) continue;
             for (int i = 0; i < m.parents.length; i++) {
                 if (m.parents[i] >= 0) continue;
@@ -162,6 +186,7 @@ public final class LauncherKosmetyki extends RenderLayer {
 
     private void read(String name, JsonObject o) throws Exception {
         if (o.get("v").getAsInt() != 1) throw new IllegalArgumentException("nowsza wersja modelu");
+        int skin = o.has("cape") ? o.get("cape").getAsInt() : -1;
         if (o.has("hide")) for (JsonElement h : o.getAsJsonArray("hide")) {
             hideElytra |= h.getAsString().equals("elytra");
             hideHelmet |= h.getAsString().equals("helmet");
@@ -203,9 +228,21 @@ public final class LauncherKosmetyki extends RenderLayer {
         for (int i = 0; i < textures.length; i++) {
             textures[i] = ResourceLocation.fromNamespaceAndPath("launcher", "kosmetyki/" + name + "/" + i);
             byte[] png = Base64.getDecoder().decode(t.get(i).getAsString());
-            Minecraft.getInstance().getTextureManager().register(textures[i], new DynamicTexture(NativeImage.read(new ByteArrayInputStream(png))));
+            NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
+            if (i == skin) wings = elytra(image);
+            Minecraft.getInstance().getTextureManager().register(textures[i], new DynamicTexture(image));
         }
         for (float[] q : quads) for (int c = 0; c < q.length; c += QUAD) if (q[c] < 0 || q[c] >= textures.length) throw new IllegalArgumentException("tekstura");
+        cape = o.has("cape");
+        if (skin >= 0) vanilla = textures[skin];
+    }
+
+    /** Czy na teksturze peleryny narysowana jest też elytra (prawa górna część układu 64×32). */
+    private static boolean elytra(NativeImage t) {
+        int k = Math.max(1, t.getWidth() / 64);
+        for (int y = 2 * k; y < Math.min(22 * k, t.getHeight()); y += k)
+            for (int x = 24 * k; x < Math.min(46 * k, t.getWidth()); x += k) if (t.getPixelRGBA(x, y) >>> 24 > 25) return true;
+        return false;
     }
 
     private static void copy(JsonArray from, float[] to, int at, int size) {

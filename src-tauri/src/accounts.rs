@@ -313,13 +313,17 @@ impl Accounts {
 
     // ---------- kosmetyki ----------
 
-    /// Kosmetyki aktywnego konta: { list: [{ id, name, nameEn, category, preview, owned, worn }] }. O tym, kto co ma, decyduje panel.
+    /// Kosmetyki aktywnego konta: { list: [{ id, name, nameEn, category, preview, look, sale, owned, worn }] }. O tym, kto co ma, decyduje panel.
     /// None = starszy panel, brak konta albo dawne konto „sam nick”.
     pub async fn cosmetics(&self) -> Res<Option<Value>> {
         self.cosmetics_api("cosmetics", json!({})).await
     }
     pub async fn equip(&self, id: &str, on: bool) -> Res<Value> {
         self.cosmetics_api("equip", json!({ "id": id, "on": on })).await?.ok_or_else(|| "Kosmetyki są teraz niedostępne.".into())
+    }
+    /// Modele do podglądu na postaci: { models: { id: model } }. Tylko w pamięci, na dysk nic nie zapisujemy.
+    pub async fn cosmetic_looks(&self, ids: &Value) -> Res<Value> {
+        Ok(self.cosmetics_api("look", json!({ "ids": ids })).await?.unwrap_or_else(|| json!({ "models": {} })))
     }
     async fn cosmetics_api(&self, p: &str, mut body: Value) -> Res<Option<Value>> {
         let Some(a) = self.active_raw().filter(|_| !self.auth_url.is_empty()) else { return Ok(None) };
@@ -624,9 +628,10 @@ mod tests {
         let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("accounts.json"), r#"{"active":"melina:ala","list":[{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t1","tokenEnc":false}]}"#).unwrap();
-        let (url, h) = panel(vec![("404 Not Found", r#"{"error":"Nie ma takiej funkcji."}"#), ("403 Forbidden", r#"{"error":"Nie masz tego kosmetyku."}"#), ("200 OK", "obrazek"), ("200 OK", "podmieniony")]);
+        let (url, h) = panel(vec![("404 Not Found", r#"{"error":"Nie ma takiej funkcji."}"#), ("404 Not Found", r#"{"error":"Nie ma takiej funkcji."}"#), ("403 Forbidden", r#"{"error":"Nie masz tego kosmetyku."}"#), ("200 OK", "obrazek"), ("200 OK", "podmieniony")]);
         let a = Accounts::new(d.clone(), &url);
         assert_eq!(a.cosmetics().await.unwrap(), None); // starszy panel
+        assert_eq!(a.cosmetic_looks(&json!(["k1"])).await.unwrap(), json!({ "models": {} }));
         assert_eq!(a.equip("k1", true).await.unwrap_err(), "Nie masz tego kosmetyku.");
         let file = format!("{}.webp", &sha256_hex(b"obrazek")[..40]);
         let img = a.cosmetic_image("k1", &file, &d).await.unwrap();
@@ -634,7 +639,7 @@ mod tests {
         assert!(a.cosmetic_image("k1", "../accounts.json", &d).await.is_err());
         assert!(a.cosmetic_image("k1", &format!("{}.png", "0".repeat(40)), &d).await.is_err()); // inna suma
         let got = h.join().unwrap();
-        assert!(got[1].starts_with("POST /api/auth/equip ") && got[1].contains("\"t1\""), "{got:?}");
+        assert!(got[1].contains("[\"k1\"]") && got[2].starts_with("POST /api/auth/equip ") && got[2].contains("\"t1\""), "{got:?}");
         a.logout().unwrap();
         assert_eq!(a.cosmetics().await.unwrap(), None);
         std::fs::remove_dir_all(d).unwrap();

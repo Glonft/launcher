@@ -8,6 +8,9 @@ Ta sekcja pojawi się w okienku „Co nowego” w launcherze i jako opis wydania
 Budowanie nowej wersji nie ruszy, jeśli dla tej wersji brakuje sekcji.
 -->
 
+## 0.17.1 – 30.12.2026
+- Naprawianie bugów
+
 ## 0.17.0 – 30.12.2026
 - Kosmetyki? 🤫
 

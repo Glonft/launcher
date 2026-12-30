@@ -340,11 +340,13 @@ body.no-anim .saved-fold, body.no-anim .saved-skin { transition: none; }
 /* kosmetyki pod zapisanymi skinami: te same kafelki, z nazwą pod spodem */
 .cos-tile { min-width: 0; text-align: center; }
 .cos-tile .cos-name { display: block; margin-top: 5px; font-size: 12.5px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cos-fig { background-size: 600% 600%; background-repeat: no-repeat; }
-.cos-tile.locked .wear { cursor: default; }
-.cos-tile.locked .cos-fig { opacity: .55; }
-.cos-lock { position: absolute; top: 8px; right: 8px; display: flex; padding: 5px; border-radius: 8px; background: rgba(0, 0, 0, .5); color: #fff; pointer-events: none; }
-.cos-lock svg { display: block; }
+.cos-fig { background-size: cover; background-position: center; background-repeat: no-repeat; }
+.cos-fig.sheet { background-size: 600% 600%; }
+.cos-tile .trying .wear { border-style: dashed; border-color: var(--accent); }
+.cos-got { position: absolute; right: 8px; bottom: 8px; display: flex; color: var(--ok); pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.cos-got svg { display: block; }
+.cos-buy, .cos-event { position: absolute; right: 7px; bottom: 7px; padding: 5px 11px; border-radius: 9px; font-size: 12px; font-weight: 700; }
+.cos-event { padding: 4px 8px; background: rgba(0, 0, 0, .55); color: #fff; font-weight: 600; pointer-events: none; }
 
 /* okienko edycji skina */
 .se-panel { width: min(640px, 92vw); max-height: calc(100vh - 40px); padding: 0; display: flex; flex-direction: column; overflow: hidden; animation: ev-pop .2s cubic-bezier(.4, 0, .2, 1) both; }
@@ -974,6 +976,7 @@ input, select, textarea { transition: border-color .15s ease; }
   box-shadow: 0 8px 26px rgba(0, 0, 0, .4); transform: translateX(calc(100% + 30px)); opacity: 0; transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .32s; }
 .toast::before { content: '✔'; color: var(--accent); margin-right: 8px; }
 .toast.err::before { content: '!'; color: #ff7a8a; }
+.toast.info::before { content: 'i'; }
 .toast.show { transform: none; opacity: 1; }
 body.no-anim .toast { transition: none; }
 .dir-box:focus-within { border-color: var(--accent); }

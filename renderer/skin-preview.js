@@ -150,6 +150,7 @@ class IdleWithGestures {
       this.play(this.last);
     }
     this.apply(player);
+    if (this.onFrame) this.onFrame(player, dt);
   }
 
   apply(player) {
@@ -188,6 +189,121 @@ class IdleWithGestures {
   }
 }
 
+// ---------- kosmetyki na postaci ----------
+// Model z panelu (lib/bbmodel.js) jest w układzie Blockbencha: 1 = piksel, y w górę, postać patrzy na -z. Tu patrzy na +z,
+// więc kosmetyk obracamy o pół obrotu i zaczepiamy w osi części ciała, z którą się rusza.
+const PART_AT = { head: [0, 0, 0], body: [0, -6, 0], rightArm: [-5, -2, 0], leftArm: [5, -2, 0], rightLeg: [-1.9, -12, -0.1], leftLeg: [1.9, -12, -0.1] };
+
+/** Obrazek tekstury zwykłej peleryny albo null, gdy to inny model. */
+const capeImage = (m) => (m && m.cape >= 0 ? `data:image/png;base64,${m.textures[m.cape]}` : null);
+
+/** Model kosmetyku dołożony do postaci z skinview3d. */
+class CosmeticMesh {
+  constructor(player, model, images) {
+    // biblioteka nie udostępnia klas three.js, więc bierzemy je z jej własnych obiektów
+    const { skin } = player;
+    const cube = skin.body.innerLayer;
+    const [Mesh, Material, Group] = [cube.constructor, cube.material.constructor, Object.getPrototypeOf(skin.body.constructor)];
+    const Geometry = Object.getPrototypeOf(cube.geometry.constructor);
+    const Attribute = cube.geometry.attributes.position.constructor;
+    const Texture = cube.material.map.constructor;
+    this.model = model;
+    this.time = 0;
+    this.roots = [];
+    this.meshes = [];
+    this.materials = images.map((img) => {
+      const map = new Texture(img);
+      map.magFilter = map.minFilter = 1003; // NearestFilter: ostre piksele
+      return new Material({ map, side: 2, alphaTest: 0.1 });
+    });
+    this.bones = [];
+    for (const b of model.bones) {
+      const g = new Group();
+      g.rotation.order = 'ZYX';
+      const byTexture = new Map();
+      for (const q of b.quads) {
+        if (!byTexture.has(q[0])) byTexture.set(q[0], { p: [], n: [], t: [] });
+        const o = byTexture.get(q[0]);
+        for (const v of [0, 1, 2, 0, 2, 3]) {
+          const i = 4 + v * 5;
+          o.p.push(q[i], q[i + 1], q[i + 2]);
+          o.n.push(q[1], q[2], q[3]);
+          o.t.push(q[i + 3], 1 - q[i + 4]);
+        }
+      }
+      for (const [texture, { p, n, t }] of byTexture) {
+        const geo = new Geometry();
+        geo.setAttribute('position', new Attribute(p, 3));
+        geo.setAttribute('normal', new Attribute(n, 3));
+        geo.setAttribute('uv', new Attribute(t, 2));
+        const mesh = new Mesh(geo, this.materials[texture]);
+        mesh.frustumCulled = false; // animacja może wyjść poza pierwotne granice
+        this.meshes.push(mesh);
+        g.add(mesh);
+      }
+      if (b.parent < 0) {
+        const part = PART_AT[b.part] ? b.part : 'body';
+        const root = new Group();
+        const [x, y, z] = PART_AT[part];
+        root.position.set(-x, -24 - y, -z);
+        root.rotation.y = Math.PI;
+        root.add(g);
+        skin[part].add(root);
+        this.roots.push(root);
+      } else this.bones[b.parent].add(g);
+      this.bones.push(g);
+    }
+    this.update(0);
+  }
+
+  update(dt) {
+    this.time += dt;
+    const a = this.model.anims.idle;
+    this.model.bones.forEach((b, i) => {
+      const track = a && a.bones[i];
+      const f = [0, 0, 0, 0, 0, 0, 1, 1, 1];
+      if (track) {
+        const x = ((this.time / a.length) % 1) * a.frames;
+        const from = Math.floor(x) % a.frames;
+        const to = (from + 1) % a.frames;
+        for (let k = 0; k < 9; k++) f[k] = track[from * 9 + k] + (track[to * 9 + k] - track[from * 9 + k]) * (x - Math.floor(x));
+      }
+      const g = this.bones[i];
+      const rad = (k) => ((b.rotation[k] + f[k]) * Math.PI) / 180;
+      g.position.set(b.pivot[0] + f[3], b.pivot[1] + f[4], b.pivot[2] + f[5]);
+      g.rotation.set(rad(0), rad(1), rad(2));
+      g.scale.set(...f.slice(6).map((s) => Math.max(s, 0.001)));
+    });
+  }
+
+  /** Granice na ekranie: [x od, x do, y od, y do, zasięg dookoła osi postaci]. */
+  box() {
+    const r = [Infinity, -Infinity, Infinity, -Infinity, 0];
+    for (const m of this.meshes) {
+      m.updateWorldMatrix(true, false);
+      const p = m.geometry.attributes.position;
+      const v = m.position.clone();
+      for (let i = 0; i < p.count; i++) {
+        v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m.matrixWorld);
+        r[0] = Math.min(r[0], v.x); r[1] = Math.max(r[1], v.x); r[2] = Math.min(r[2], v.y); r[3] = Math.max(r[3], v.y); r[4] = Math.max(r[4], Math.hypot(v.x, v.z));
+      }
+    }
+    return r;
+  }
+
+  dispose() {
+    for (const r of this.roots) r.removeFromParent();
+    for (const m of this.meshes) m.geometry.dispose();
+    for (const m of this.materials) { m.map.dispose(); m.dispose(); }
+  }
+}
+const cosmeticImages = (model) => Promise.all(model.textures.map(async (b64) => {
+  const img = new Image();
+  img.src = `data:image/png;base64,${b64}`;
+  await img.decode();
+  return img;
+}));
+
 class SkinPreview {
   constructor(container) {
     this.box = container;
@@ -214,6 +330,8 @@ class SkinPreview {
         if ('fov' in this.viewer) this.viewer.fov = 45;
         this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
+        this.viewer.animation.onFrame = (_, dt) => this.frame(dt);
+        this.cosmetics = [];
         this.is3d = true;
         this.viewer.render(); // pierwsza klatka od razu (przygotowanie karty graficznej), potem czekamy na wejście na stronę
         this.setActive(false);
@@ -235,11 +353,46 @@ class SkinPreview {
     if (this.is3d) this.viewer.renderPaused = !on;
   }
 
-  async show(skinDataUrl, slim, capeDataUrl) {
+  /** Co klatkę: ruch kosmetyków i obracanie postaci do wybranej strony. */
+  frame(dt) {
+    for (const c of this.cosmetics) c.update(dt);
+    if (this.goal === undefined) return;
+    const r = this.viewer.playerWrapper.rotation;
+    const left = this.goal - r.y;
+    if (Math.abs(left) < 0.01 || document.body.classList.contains('no-anim')) { r.y = this.goal; this.goal = undefined; } else r.y += left * Math.min(1, dt * 7);
+  }
+
+  /** Obraca postać tyłem (peleryna, skrzydła) albo przodem do patrzącego, także gdy ktoś wcześniej obrócił ją myszką. */
+  turn(back) {
+    if (!this.is3d) return;
+    const cam = this.viewer.camera.position;
+    const r = this.viewer.playerWrapper.rotation;
+    const to = Math.atan2(cam.x, cam.z) + (back ? Math.PI - 0.5 : 0.42);
+    this.goal = r.y + Math.atan2(Math.sin(to - r.y), Math.cos(to - r.y)); // krótszą drogą
+  }
+
+  /** models = kosmetyki z panelu; peleryna z launchera zastępuje tę z konta Microsoft, tak jak w grze. */
+  async show(skinDataUrl, slim, capeDataUrl, models = []) {
     if (!this.is3d) return drawSkin2D(this.canvas, skinDataUrl, slim);
+    const seq = this.seq = (this.seq || 0) + 1;
+    const cape = models.find((m) => m.cape !== undefined);
+    if (cape) capeDataUrl = capeImage(cape);
     try {
       if (skinDataUrl) await this.viewer.loadSkin(skinDataUrl, { model: slim ? 'slim' : 'default' });
       else if (this.viewer.resetSkin) this.viewer.resetSkin();
+      if (seq !== this.seq) return; // w międzyczasie wybrano coś innego
+      const meshes = models.filter((m) => !capeImage(m));
+      const images = await Promise.all(meshes.map(cosmeticImages));
+      if (seq !== this.seq) return;
+      const same = meshes.length === this.cosmetics.length && meshes.every((m, i) => this.cosmetics[i].model === m);
+      if (!same) {
+        for (const c of this.cosmetics) c.dispose();
+        this.cosmetics = meshes.map((m, i) => new CosmeticMesh(this.viewer.playerObject, m, images[i]));
+        // duże skrzydła mają się zmieścić także w trakcie obracania
+        const boxes = this.cosmetics.map((c) => c.box());
+        const [top, reach] = [Math.max(0, ...boxes.map((b) => b[3])), Math.max(0, ...boxes.map((b) => b[4]))];
+        this.viewer.zoom = Math.min(0.85, 16.5 / (top * 1.15 || 1), (16.5 * 280) / 330 / (reach || 1));
+      }
       await this.viewer.loadCape(capeDataUrl || null);
     } catch (e) {
       console.warn('Błąd podglądu 3D:', e);
@@ -301,6 +454,62 @@ async function showSkinThumb(box, { id, dataUrl, variant }, cape) {
   }
 }
 
+// ---------- kafelki kosmetyków ----------
+// Sam kosmetyk, bez postaci i bez ruchu. Rysuje je jeden ukryty podgląd, który znika, gdy skończy.
+const COS_BACK = new Set(['cape', 'wings']); // te pokazujemy od tyłu
+const cosThumbs = new Map(); // nazwa modelu → obrazek (Promise)
+let cosViewer = null;
+let cosQueue = Promise.resolve();
+let cosIdle = null;
+
+async function renderCosmetic(model, category) {
+  clearTimeout(cosIdle);
+  if (!cosViewer) {
+    cosViewer = new window.skinview3d.SkinViewer({ canvas: document.createElement('canvas'), width: 267, height: 345, renderPaused: true });
+    cosViewer.fov = 30;
+    cosViewer.globalLight.intensity = 3;
+    cosViewer.cameraLight.intensity = 0.6;
+    const blank = document.createElement('canvas');
+    blank.width = blank.height = 64;
+    cosViewer.loadSkin(blank, { model: 'default' });
+    const { skin } = cosViewer.playerObject;
+    // chowamy tylko ciało: kosmetyk jest zaczepiony w jego częściach
+    for (const part of Object.keys(PART_AT)) skin[part].innerLayer.visible = skin[part].outerLayer.visible = false;
+  }
+  const v = cosViewer;
+  let mesh = null;
+  try {
+    const back = COS_BACK.has(category);
+    v.playerWrapper.rotation.y = back ? Math.PI - 0.5 : 0.5;
+    v.playerWrapper.position.set(0, 0, 0);
+    let [x, y, size] = [0, 0, 21]; // zwykła peleryna; inny kosmetyk sam wyznacza kadr
+    await v.loadCape(capeImage(model));
+    if (!capeImage(model)) {
+      mesh = new CosmeticMesh(v.playerObject, model, await cosmeticImages(model));
+      const [x1, x2, y1, y2] = mesh.box();
+      if (x2 >= x1) [x, y, size] = [(x1 + x2) / 2, (y1 + y2) / 2, Math.max(8, (y2 - y1) * 1.25, ((x2 - x1) * 1.25 * 345) / 267)];
+    }
+    v.zoom = 33 / size;
+    v.playerWrapper.position.set(-x, -y, 0);
+    v.render();
+    return v.canvas.toDataURL('image/png');
+  } finally {
+    if (mesh) mesh.dispose();
+    cosIdle = setTimeout(() => { cosViewer.dispose(); cosViewer = null; }, 3000);
+  }
+}
+/** Obrazek kosmetyku na kafelek. Błąd = brak WebGL albo zły model. */
+function cosmeticThumb(key, model, category) {
+  if (!cosThumbs.has(key)) {
+    const p = cosQueue.then(() => renderCosmetic(model, category));
+    cosQueue = p.catch(() => {});
+    cosThumbs.set(key, p);
+  }
+  return cosThumbs.get(key);
+}
+
+window.cosmeticThumb = cosmeticThumb;
+window.COS_BACK = COS_BACK;
 window.SkinPreview = SkinPreview;
 window.showSkinThumb = showSkinThumb;
 window.drawCapeThumb = drawCapeThumb;

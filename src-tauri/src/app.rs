@@ -803,6 +803,7 @@ impl App {
 
             "cosmetics:get" => self.accounts.cosmetics().await?.unwrap_or(Value::Null),
             "cosmetics:equip" => self.accounts.equip(&s(0), truthy(arg(a, 1))).await?,
+            "cosmetics:looks" => self.accounts.cosmetic_looks(arg(a, 0)).await?,
             "cosmetics:image" => json!(self.accounts.cosmetic_image(&s(0), &s(1), &user_data().join("cosmetics")).await?),
 
             "skin:get" => {

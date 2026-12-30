@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BinaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -34,11 +35,14 @@ public final class Kosmetyki {
 
     private static String root;
     private static Class<?> layer;
+    private static volatile BinaryOperator<Object> skins;
     private static boolean running;
     /** Gracz → kiedy gra go ostatnio rysowała. */
     private static final Map<String, Long> SEEN = new ConcurrentHashMap<>();
     /** Gracz → pobrane już modele, które nosi. Brak wpisu = nic nie nosi. */
     private static volatile Map<String, String[]> wearing = Map.of();
+    /** Nasz gracz. Pytamy o niego zawsze, bo w widoku z oczu gra go nie rysuje, a po F5 kosmetyki mają być od razu. */
+    private static volatile String self;
     private static final Map<String, byte[]> FILES = new ConcurrentHashMap<>();
 
     private Kosmetyki() {}
@@ -67,6 +71,8 @@ public final class Kosmetyki {
             Class<?> base = Class.forName("net.minecraft.client.renderer.entity.layers.RenderLayer", false, game);
             Object l = layer.getConstructor(parent).newInstance(renderer);
             lookup.findVirtual(lookup.lookupClass(), "addLayer", MethodType.methodType(boolean.class, base)).invoke(renderer, l);
+            @SuppressWarnings("unchecked") BinaryOperator<Object> s = (BinaryOperator<Object>) l;
+            skins = s;
             start();
         } catch (Throwable e) {
             System.err.println("[Kosmetyki] Wylaczone: " + e);
@@ -74,6 +80,23 @@ public final class Kosmetyki {
     }
 
     // ---------- wywoływane z warstwy (główny wątek gry, więc bez sieci) ----------
+
+    /** Skin, z którym gra ma narysować gracza (z peleryną z launchera, jeśli ją nosi). Przy błędzie zostaje zwykły. */
+    public static Object skin(Object player, Object skin) {
+        BinaryOperator<Object> s = skins;
+        if (s == null || skin == null) return skin;
+        try {
+            return s.apply(player, skin);
+        } catch (Throwable e) {
+            skins = null;
+            System.err.println("[Kosmetyki] Peleryny wylaczone: " + e);
+            return skin;
+        }
+    }
+
+    public static void self(String nick) {
+        self = nick.toLowerCase(Locale.ROOT);
+    }
 
     /** Modele, które nosi gracz, albo null. */
     public static String[] worn(String nick) {
@@ -104,6 +127,8 @@ public final class Kosmetyki {
                 Thread.sleep(1000);
                 long now = System.currentTimeMillis();
                 SEEN.values().removeIf(at -> now - at > FORGET);
+                String me = self;
+                if (me != null) SEEN.put(me, now);
                 List<String> nicks = new ArrayList<>();
                 for (String n : SEEN.keySet()) if (NICK.matcher(n).matches() && nicks.size() < 300) nicks.add(n);
                 // nowego gracza sprawdzamy od razu, resztę co jakiś czas
@@ -127,7 +152,9 @@ public final class Kosmetyki {
 
     private static void refresh(List<String> nicks) throws IOException {
         String json = new String(post("wear", "\"nicks\":[\"" + String.join("\",\"", nicks) + "\"]", 1024 * 1024), StandardCharsets.UTF_8);
-        Map<String, String[]> now = new HashMap<>();
+        // gracz, którego teraz nie widać, zachowuje to, co miał: gdy wróci, kosmetyk nie zniknie na chwilę, a panel zaraz potwierdzi
+        Map<String, String[]> now = wearing.size() > 1000 ? new HashMap<>() : new HashMap<>(wearing);
+        now.keySet().removeAll(Set.copyOf(nicks));
         Matcher p = PLAYER.matcher(json);
         while (p.find()) {
             List<String> models = new ArrayList<>();

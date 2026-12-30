@@ -20,13 +20,15 @@ public final class Patch implements ClassFileTransformer {
     private static final String PROPERTY = "Lcom/mojang/authlib/properties/Property;";
     private static final String HOOK = "pl/melinasmp/skiny/Skins";
     private static final String PLAYER = "net/minecraft/client/renderer/entity/player/PlayerRenderer";
+    private static final String CLIENT_PLAYER = "net/minecraft/client/player/AbstractClientPlayer";
+    private static final String SKIN = "net/minecraft/client/resources/PlayerSkin";
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> old, ProtectionDomain domain, byte[] code) {
-        boolean player = PLAYER.equals(name) && Kosmetyki.enabled();
-        if (name == null || !player && !name.startsWith(AUTHLIB)) return null;
+        boolean player = PLAYER.equals(name) && Kosmetyki.enabled(), skin = CLIENT_PLAYER.equals(name) && Kosmetyki.enabled();
+        if (name == null || !player && !skin && !name.startsWith(AUTHLIB)) return null;
         try {
-            return player ? patchPlayer(code) : patch(code);
+            return player ? patchPlayer(code) : skin ? patchSkin(code) : patch(code);
         } catch (Throwable e) {
             System.err.println("[Skiny] Nie udalo sie zmienic " + name + ": " + e);
             return null;
@@ -73,6 +75,31 @@ public final class Patch implements ClassFileTransformer {
                             super.visitVarInsn(Opcodes.ALOAD, 0);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/invoke/MethodHandles", "lookup", "()Ljava/lang/invoke/MethodHandles$Lookup;", false);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "pl/melinasmp/skiny/Kosmetyki", "attach", "(Ljava/lang/Object;Ljava/lang/invoke/MethodHandles$Lookup;)V", false);
+                        }
+                        super.visitInsn(op);
+                    }
+                };
+            }
+        }, 0);
+        return out.toByteArray();
+    }
+
+    /** AbstractClientPlayer.getSkin(): return x → return Kosmetyki.skin(this, x). */
+    static byte[] patchSkin(byte[] code) {
+        ClassReader in = new ClassReader(code);
+        ClassWriter out = new ClassWriter(in, ClassWriter.COMPUTE_MAXS);
+        in.accept(new ClassVisitor(Opcodes.ASM9, out) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+                return !name.equals("getSkin") || !desc.equals("()L" + SKIN + ";") ? mv : new MethodVisitor(Opcodes.ASM9, mv) {
+                    @Override
+                    public void visitInsn(int op) {
+                        if (op == Opcodes.ARETURN) {
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitInsn(Opcodes.SWAP);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "pl/melinasmp/skiny/Kosmetyki", "skin", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
+                            super.visitTypeInsn(Opcodes.CHECKCAST, SKIN);
                         }
                         super.visitInsn(op);
                     }
