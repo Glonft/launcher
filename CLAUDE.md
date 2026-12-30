@@ -22,6 +22,7 @@ teksty i komentarze też są po polsku. **To repo jest publiczne.**
 - `src-tauri/src/bridge.js` – most `window.launcher` między interfejsem a Rustem.
   Nowa funkcja = wpis w `bridge.js` i obsługa w `src-tauri/src/app.rs`.
 - `agent/` – łatka skinów (Java): launcher podpina ją do gry przy starcie, a ona pobiera skiny graczy z panelu.
+  Rysuje też kosmetyki z panelu (`src/gra/`, tylko 1.21.1 z NeoForge; `src/stubs/` to atrapy klas gry do kompilacji).
   Bez moda, od Minecrafta 1.20.3. Po zmianie: `gradle -p agent jar` (podmienia `src-tauri/resources/skiny.jar`).
 - `main.js`, `preload.js`, `src/` – dawna wersja Electron. Wydania z niej nie powstają, ale `npm test`
   i skrypty nadal korzystają z części tych plików. Nie usuwaj ich bez zgody właściciela.

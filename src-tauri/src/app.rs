@@ -297,8 +297,12 @@ impl App {
         ui.progress("Logowanie...", 0.0);
         let auth = self.accounts.launch_auth().await?;
         // bilet na serwerze logowania (nick + IP) – dzięki niemu serwer gry wie, że to naprawdę Ty
+        let mut ticket = Value::Null;
         match self.accounts.game_ticket().await {
-            Ok(Some(t)) => ui.log(format!("Potwierdzono konto na serwerze logowania: {}", text(&t["nick"]))),
+            Ok(Some(t)) => {
+                ui.log(format!("Potwierdzono konto na serwerze logowania: {}", text(&t["nick"])));
+                ticket = t;
+            }
             Ok(None) => {}
             Err(e) if e == RELOGIN => {
                 ui.send("accounts", self.accounts.state());
@@ -315,7 +319,7 @@ impl App {
         ui.check_cancel()?;
         ui.progress("Uruchamianie gry...", 1.0);
         ui.log(format!("Argumenty: {}", game::printable(&args, &auth)));
-        let mut child = game::spawn(&j.javaw, &args, &dir, ui)?;
+        let mut child = game::spawn(&j.javaw, &args, &dir, game::cosmetics_env(&mc, &ticket), ui)?;
         ui.state("running");
         self.game_started.store(now_ms(), SeqCst);
         self.update_presence();
@@ -796,6 +800,10 @@ impl App {
             "accounts:forgot" => self.accounts.forgot(&s(0), self.lang()).await?,
             "accounts:myEmail" => self.accounts.my_email().await?,
             "accounts:changeEmail" => self.accounts.change_email(&s(0), self.lang()).await?,
+
+            "cosmetics:get" => self.accounts.cosmetics().await?.unwrap_or(Value::Null),
+            "cosmetics:equip" => self.accounts.equip(&s(0), truthy(arg(a, 1))).await?,
+            "cosmetics:image" => json!(self.accounts.cosmetic_image(&s(0), &s(1), &user_data().join("cosmetics")).await?),
 
             "skin:get" => {
                 let acc = self.active()?;

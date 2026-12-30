@@ -311,6 +311,48 @@ impl Accounts {
         }
     }
 
+    // ---------- kosmetyki ----------
+
+    /// Kosmetyki aktywnego konta: { list: [{ id, name, nameEn, category, preview, owned, worn }] }. O tym, kto co ma, decyduje panel.
+    /// None = starszy panel, brak konta albo dawne konto „sam nick”.
+    pub async fn cosmetics(&self) -> Res<Option<Value>> {
+        self.cosmetics_api("cosmetics", json!({})).await
+    }
+    pub async fn equip(&self, id: &str, on: bool) -> Res<Value> {
+        self.cosmetics_api("equip", json!({ "id": id, "on": on })).await?.ok_or_else(|| "Kosmetyki są teraz niedostępne.".into())
+    }
+    async fn cosmetics_api(&self, p: &str, mut body: Value) -> Res<Option<Value>> {
+        let Some(a) = self.active_raw().filter(|_| !self.auth_url.is_empty()) else { return Ok(None) };
+        match a["type"].as_str() {
+            Some("melina") => body["token"] = json!(self.server_token(&a)?),
+            Some("microsoft") => body["mcToken"] = json!(self.ms_session(&a).await?.token),
+            _ => return Ok(None),
+        }
+        let (status, j) = self.post(p, body).await?;
+        if status == 404 { Ok(None) } else { ok(status, j).map(Some) }
+    }
+    /// Obrazek kosmetyku (obrót postaci w klatkach). `file` to suma treści, więc raz pobrany zostaje na dysku.
+    pub async fn cosmetic_image(&self, id: &str, file: &str, dir: &std::path::Path) -> Res<String> {
+        if !re!(r"^[0-9a-f]{40}\.(png|webp)$").is_match(file) {
+            return Err("Nie udało się wczytać obrazka.".into());
+        }
+        let f = dir.join(file);
+        let fits = |b: &[u8]| sha256_hex(b).starts_with(&file[..40]);
+        let b = match std::fs::read(&f).ok().filter(|b| fits(b)) {
+            Some(b) => b,
+            None => {
+                let r = http().post(format!("{}/api/auth/preview", self.auth_url)).json(&json!({ "id": id })).timeout(Duration::from_secs(20)).send().await.map_err(net)?;
+                let b = r.error_for_status().map_err(net)?.bytes().await.map_err(net)?.to_vec();
+                if !fits(&b) {
+                    return Err("Nie udało się wczytać obrazka.".into());
+                }
+                write_atomic(&f, &b)?;
+                b
+            }
+        };
+        Ok(data_url(if file.ends_with(".png") { "image/png" } else { "image/webp" }, &b))
+    }
+
     // ---------- lista kont ----------
 
     /// Szybkie logowanie na zapamiętane konto. Sesję konta z hasłem najpierw sprawdza serwer: gdy wygasła
@@ -576,6 +618,26 @@ mod tests {
         assert_eq!(a.player_skin("Notch").await.unwrap(), json!({})); // Steve, nie skin gracza premium o tym nicku
         assert_eq!(a.player_skin("zły nick").await.unwrap(), json!({})); // bez pytania panelu
         assert!(h.join().unwrap()[0].starts_with("GET /api/auth/skins/Notch.json "));
+    }
+    #[tokio::test]
+    async fn kosmetyki() {
+        let d = std::env::temp_dir().join(format!("melina-acc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("accounts.json"), r#"{"active":"melina:ala","list":[{"id":"melina:ala","type":"melina","name":"Ala","remember":true,"token":"t1","tokenEnc":false}]}"#).unwrap();
+        let (url, h) = panel(vec![("404 Not Found", r#"{"error":"Nie ma takiej funkcji."}"#), ("403 Forbidden", r#"{"error":"Nie masz tego kosmetyku."}"#), ("200 OK", "obrazek"), ("200 OK", "podmieniony")]);
+        let a = Accounts::new(d.clone(), &url);
+        assert_eq!(a.cosmetics().await.unwrap(), None); // starszy panel
+        assert_eq!(a.equip("k1", true).await.unwrap_err(), "Nie masz tego kosmetyku.");
+        let file = format!("{}.webp", &sha256_hex(b"obrazek")[..40]);
+        let img = a.cosmetic_image("k1", &file, &d).await.unwrap();
+        assert_eq!(a.cosmetic_image("k1", &file, &d).await.unwrap(), img); // drugi raz z dysku
+        assert!(a.cosmetic_image("k1", "../accounts.json", &d).await.is_err());
+        assert!(a.cosmetic_image("k1", &format!("{}.png", "0".repeat(40)), &d).await.is_err()); // inna suma
+        let got = h.join().unwrap();
+        assert!(got[1].starts_with("POST /api/auth/equip ") && got[1].contains("\"t1\""), "{got:?}");
+        a.logout().unwrap();
+        assert_eq!(a.cosmetics().await.unwrap(), None);
+        std::fs::remove_dir_all(d).unwrap();
     }
     /// Prawdziwy panel i Mojang: PLAYERS="nick nick" cargo test --release --lib glowki_na_zywo -- --ignored --nocapture
     #[tokio::test]

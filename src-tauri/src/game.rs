@@ -24,6 +24,13 @@ pub struct Launch<'a> {
     pub skins: String,
 }
 
+/// Kosmetyki rysuje łatka z agent/, sprawdzona na tej wersji gry. Na innej nie dostaje klucza i niczego nie rysuje.
+const COSMETICS_MC: &str = "1.21.1";
+/// Zmienna z kluczem do czytania kosmetyków. Nie argument, bo argumenty trafiają do logu, który gracze wklejają na Discordzie.
+pub fn cosmetics_env(mc: &str, ticket: &Value) -> Option<(&'static str, String)> {
+    ticket["cosmetics"].as_str().filter(|_| mc == COSMETICS_MC).map(|k| ("LAUNCHER_COSMETICS_KEY", k.into()))
+}
+
 fn os() -> &'static str {
     if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "osx" } else { "linux" }
 }
@@ -308,9 +315,9 @@ pub async fn prepare(l: &Launch<'_>, ui: &Ui) -> Res<Vec<String>> {
 }
 
 /// Uruchamia grę; jej wyjście trafia do logu. Gra działa dalej, gdy launcher zostanie zamknięty.
-pub fn spawn(javaw: &Path, args: &[String], dir: &Path, ui: &Ui) -> Res<tokio::process::Child> {
+pub fn spawn(javaw: &Path, args: &[String], dir: &Path, env: Option<(&str, String)>, ui: &Ui) -> Res<tokio::process::Child> {
     let mut c = crate::loaders::command(javaw);
-    c.args(args).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).envs(env).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     c.process_group(0);
     // AppImage podstawia własne biblioteki – gra ma używać systemowych
@@ -352,6 +359,12 @@ pub fn printable(args: &[String], auth: &LaunchAuth) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn klucz_kosmetykow() {
+        let t = json!({ "cosmetics": "k" });
+        assert_eq!(cosmetics_env("1.21.1", &t).unwrap().1, "k");
+        assert!(cosmetics_env("1.21.4", &t).is_none() && cosmetics_env("1.21.1", &json!({})).is_none());
+    }
     #[test]
     fn sciezki_maven() {
         assert_eq!(maven_path("net.fabricmc:fabric-loader:0.16.0").unwrap(), "net/fabricmc/fabric-loader/0.16.0/fabric-loader-0.16.0.jar");

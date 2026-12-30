@@ -28,6 +28,8 @@
     'Sprawdzam…': 'Checking…', 'Wszystko aktualne (sprawdzane przez Modrinth).': 'Everything is up to date (checked on Modrinth).', 'Aktualizuj': 'Update',
     'Zapomnij to konto': 'Forget this account', 'Zaloguj na zapamiętane konto': 'Log in to the remembered account', 'Zamknij': 'Close',
     // edytor motywu, ustawienia (0.12)
+    'Załóż': 'Wear', 'Zdejmij': 'Take off', 'Nie masz tego kosmetyku.': "You don't have this cosmetic.", 'Nie masz tego kosmetyku': "You don't have this cosmetic",
+    'Kosmetyki są teraz niedostępne.': 'Cosmetics are unavailable right now.', 'Nie udało się wczytać obrazka.': "Couldn't load the image.",
     'Motywy': 'Themes', 'Motywy launchera': 'Launcher themes', 'Własny motyw': 'Custom theme', 'Zmień kolory i tło': 'Change colours and background', 'Ustaw własne kolory i tło': 'Set your own colours and background', 'Motyw serwera': 'Server theme',
     'Edytor motywu': 'Theme editor', 'Palety': 'Palettes', 'Tła': 'Backgrounds', 'Efekty': 'Effects', 'Ogólne': 'General', 'Zapisz i zamknij': 'Save and close',
     'Kolor wiodący (Primary)': 'Primary colour', 'Kolor dodatkowy': 'Secondary colour', 'Tło ciemniejsze (Główne)': 'Darker background (main)', 'Tło karty (Przezroczyste)': 'Card background (transparent)',
@@ -328,7 +330,7 @@
   const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
   const SKIP = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'TEXTAREA']);
   // treści od administracji i graczy (wydarzenia, lista zmian, nicki): zostają tak, jak je napisano
-  const RAW = '#announcement, #changes-list li, .cl-card li, .cl-card > p, .nw-body h4, .nw-body p, .ev-card-body h3, .ev-card-body p, #ev-title, #ev-body, .ev-tag, #ev-tag, .player-card > span, #skin-name, #ban-reason';
+  const RAW = '#announcement, #changes-list li, .cl-card li, .cl-card > p, .nw-body h4, .nw-body p, .ev-card-body h3, .ev-card-body p, #ev-title, #ev-body, .ev-tag, #ev-tag, .player-card > span, #skin-name, #ban-reason, .cos-name';
   let lang = 'pl';
   let busy = false;
   const orig = new WeakMap(); // węzeł tekstowy → { pl, en }

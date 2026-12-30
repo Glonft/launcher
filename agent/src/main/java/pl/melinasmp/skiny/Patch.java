@@ -19,12 +19,14 @@ public final class Patch implements ClassFileTransformer {
     private static final String AUTHLIB = "com/mojang/authlib/";
     private static final String PROPERTY = "Lcom/mojang/authlib/properties/Property;";
     private static final String HOOK = "pl/melinasmp/skiny/Skins";
+    private static final String PLAYER = "net/minecraft/client/renderer/entity/player/PlayerRenderer";
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> old, ProtectionDomain domain, byte[] code) {
-        if (name == null || !name.startsWith(AUTHLIB)) return null;
+        boolean player = PLAYER.equals(name) && Kosmetyki.enabled();
+        if (name == null || !player && !name.startsWith(AUTHLIB)) return null;
         try {
-            return patch(code);
+            return player ? patchPlayer(code) : patch(code);
         } catch (Throwable e) {
             System.err.println("[Skiny] Nie udalo sie zmienic " + name + ": " + e);
             return null;
@@ -54,6 +56,30 @@ public final class Patch implements ClassFileTransformer {
             }
         }, 0);
         return changed[0] ? out.toByteArray() : null;
+    }
+
+    /** Na końcu konstruktora PlayerRenderer: Kosmetyki.attach(this, MethodHandles.lookup()). */
+    static byte[] patchPlayer(byte[] code) {
+        ClassReader in = new ClassReader(code);
+        ClassWriter out = new ClassWriter(in, ClassWriter.COMPUTE_MAXS);
+        in.accept(new ClassVisitor(Opcodes.ASM9, out) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+                MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+                return !name.equals("<init>") ? mv : new MethodVisitor(Opcodes.ASM9, mv) {
+                    @Override
+                    public void visitInsn(int op) {
+                        if (op == Opcodes.RETURN) {
+                            super.visitVarInsn(Opcodes.ALOAD, 0);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/invoke/MethodHandles", "lookup", "()Ljava/lang/invoke/MethodHandles$Lookup;", false);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "pl/melinasmp/skiny/Kosmetyki", "attach", "(Ljava/lang/Object;Ljava/lang/invoke/MethodHandles$Lookup;)V", false);
+                        }
+                        super.visitInsn(op);
+                    }
+                };
+            }
+        }, 0);
+        return out.toByteArray();
     }
 
     /** arg = Skins.resolve(arg) na początku metody. */

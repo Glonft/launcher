@@ -8,7 +8,7 @@ import java.util.jar.JarFile;
 /**
  * Skiny graczy wbudowane w launcher, bez moda. Launcher dodaje przy starcie gry -javaagent:skiny.jar=adres/skinów/,
  * a łatka zmienia bibliotekę authlib, z której Minecraft bierze skiny. Działa na czystym Minecrafcie i z każdym
- * silnikiem modów, od wersji 1.20.3.
+ * silnikiem modów, od wersji 1.20.3. Ta sama łatka rysuje kosmetyki ({@link Kosmetyki}), na razie na 1.21.1 z NeoForge.
  */
 public final class Agent {
     private Agent() {}
@@ -21,6 +21,7 @@ public final class Agent {
             inst.appendToBootstrapClassLoaderSearch(new JarFile(jar));
             Class.forName("pl.melinasmp.skiny.Skins", true, null).getMethod("init", String.class, File.class)
                     .invoke(null, root, new File(jar.getParentFile(), "skiny-ostatnie.properties"));
+            Class.forName("pl.melinasmp.skiny.Kosmetyki", true, null).getMethod("init", String.class).invoke(null, root);
             inst.addTransformer((ClassFileTransformer) Class.forName("pl.melinasmp.skiny.Patch", true, null).getConstructor().newInstance());
         } catch (Throwable e) {
             System.err.println("[Skiny] Latka wylaczona: " + e);

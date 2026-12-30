@@ -6,15 +6,36 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies { implementation 'org.ow2.asm:asm:9.11.1' }
+// Kosmetyki: warstwa rysująca modele powstaje dopiero w grze, więc nie ma jej wśród zwykłych klas łatki. Kompilujemy ją
+// na atrapach klas gry (src/stubs, same nagłówki), bo prawdziwych nie wolno trzymać w repo. Do skiny.jar atrapy nie trafiają.
+sourceSets { stubs; gra }
+dependencies {
+    stubsCompileOnly 'org.joml:joml:1.10.5'
+    graCompileOnly sourceSets.main.output
+    graCompileOnly sourceSets.stubs.output
+    graCompileOnly 'org.joml:joml:1.10.5'
+    graCompileOnly 'com.google.code.gson:gson:2.10.1'
+}
+compileStubsJava { options.release = 21 }
+compileGraJava {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
 compileJava {
     options.release = 17 // najstarsza Java, z którą łatka jest podpinana (Minecraft 1.20.3)
     options.encoding = 'UTF-8'
 }
 shadowJar {
+    from(sourceSets.gra.output) {
+        include '**/LauncherKosmetyki.class'
+        // .bin, żeby ładowarka Javy nie wzięła tej klasy sama: ma powstać dopiero wśród klas gry
+        eachFile { path = 'kosmetyki/LauncherKosmetyki.bin' }
+        includeEmptyDirs = false
+    }
     relocate 'org.objectweb.asm', 'pl.melinasmp.skiny.asm'
     exclude 'META-INF/maven/**', '**/module-info.class'
     manifest { attributes 'Premain-Class': 'pl.melinasmp.skiny.Agent' }
-    destinationDirectory = file('../src-tauri/resources')
+    destinationDirectory = file(findProperty('out') ?: '../src-tauri/resources')
     archiveFileName = 'skiny.jar'
     preserveFileTimestamps = false
     reproducibleFileOrder = true

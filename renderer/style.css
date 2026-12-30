@@ -336,6 +336,16 @@ body.no-anim .saved-fold, body.no-anim .saved-skin { transition: none; }
 .saved-skin .acts .ico, .saved-skin .acts svg { display: block; }
 .saved-skin.selected .del { display: none !important; }
 
+.skin-controls > p:empty { display: none; }
+/* kosmetyki pod zapisanymi skinami: te same kafelki, z nazwą pod spodem */
+.cos-tile { min-width: 0; text-align: center; }
+.cos-tile .cos-name { display: block; margin-top: 5px; font-size: 12.5px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cos-fig { background-size: 600% 600%; background-repeat: no-repeat; }
+.cos-tile.locked .wear { cursor: default; }
+.cos-tile.locked .cos-fig { opacity: .55; }
+.cos-lock { position: absolute; top: 8px; right: 8px; display: flex; padding: 5px; border-radius: 8px; background: rgba(0, 0, 0, .5); color: #fff; pointer-events: none; }
+.cos-lock svg { display: block; }
+
 /* okienko edycji skina */
 .se-panel { width: min(640px, 92vw); max-height: calc(100vh - 40px); padding: 0; display: flex; flex-direction: column; overflow: hidden; animation: ev-pop .2s cubic-bezier(.4, 0, .2, 1) both; }
 .se-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 14px 24px; border-bottom: 1px solid var(--line); }

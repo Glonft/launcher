@@ -843,6 +843,7 @@ function closeEvent() {
 $('btn-lang').onclick = async () => {
   const next = I18N.get() === 'pl' ? 'en' : 'pl';
   I18N.set(next);
+  renderCosmetics(); // nazwy kosmetyków są w dwóch językach
   try { await L.saveSettings({ lang: next }); } catch { /* zostanie do zamknięcia */ }
 };
 $('tb-min').onclick = () => L.winMinimize();
@@ -898,7 +899,7 @@ function renderAccounts(state) {
   accountsState = state;
   const a = state.active;
   const changed = skinOwner !== (a ? a.id : null);
-  if (changed) forgetSkin(a);
+  if (changed) { forgetSkin(a); forgetCosmetics(); }
   updatePlayButton();
   showRemembered(state);
   if (!a) { hideNews(); openAddAccount(true); return; }
@@ -1173,7 +1174,7 @@ function refreshPreview() {
   const steve = variant() === 'slim' ? 'steve-slim.png' : 'steve.png';
   preview.show(pickedSkin ? pickedSkin.dataUrl : skinData.dataUrl || steve, variant() === 'slim', cape ? cape.dataUrl : null);
   const worn = pickedSkin ? pickedSkin.id : skinData.savedId;
-  for (const t of document.querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
+  for (const t of $('saved-skins').querySelectorAll('.saved-skin')) t.classList.toggle('selected', t.dataset.id === worn);
 }
 
 /** Własna peleryna zapisanego skina; null = bez peleryny (także, gdy nie ma jej na tym koncie). */
@@ -1296,16 +1297,23 @@ $('se-save').onclick = async () => {
   }
 };
 
-/** Zwijanie listy zapisanych skinów (zapamiętywane). */
-let foldTimer = null;
-function foldSaved(fold) {
-  const box = $('saved-fold');
-  $('saved-toggle').setAttribute('aria-expanded', String(!fold));
-  if (box.classList.contains('folded') === fold) return;
-  box.classList.add('moving');
-  box.classList.toggle('folded', fold);
-  clearTimeout(foldTimer);
-  foldTimer = setTimeout(() => box.classList.remove('moving'), 300);
+/** Zwijanie listy przyciskiem nad nią (skiny i kategorie kosmetyków). Stan zapamiętujemy pod `key`. */
+function setupFold(toggle, box, key) {
+  let timer = null;
+  const fold = (on) => {
+    toggle.setAttribute('aria-expanded', String(!on));
+    if (box.classList.contains('folded') === on) return;
+    box.classList.add('moving');
+    box.classList.toggle('folded', on);
+    clearTimeout(timer);
+    timer = setTimeout(() => box.classList.remove('moving'), 300);
+  };
+  fold(localStorage.getItem(key) === '1');
+  toggle.onclick = () => {
+    const on = toggle.getAttribute('aria-expanded') === 'true';
+    localStorage.setItem(key, on ? '1' : '0');
+    fold(on);
+  };
 }
 
 // ---------- przeciąganie zapisanych skinów ----------
@@ -1386,12 +1394,7 @@ function dropSkin(e) {
 window.addEventListener('pointerup', dropSkin);
 window.addEventListener('pointercancel', dropSkin);
 window.addEventListener('blur', () => dropSkin());
-foldSaved(localStorage.getItem('melina.skinsFolded') === '1');
-$('saved-toggle').onclick = () => {
-  const fold = $('saved-toggle').getAttribute('aria-expanded') === 'true';
-  localStorage.setItem('melina.skinsFolded', fold ? '1' : '0');
-  foldSaved(fold);
-};
+setupFold($('saved-toggle'), $('saved-fold'), 'melina.skinsFolded');
 
 /** Kafelki peleryn; klik oddaje id (null = bez peleryny). */
 function capeTiles(onPick) {
@@ -2398,7 +2401,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- strony (zamiast okien): pasek boczny przełącza zawartość obok ----------
 const PAGES = {
-  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); return openSkin(); }, leave: () => { closeSkinEdit(); preview.setActive(false); } },
+  skin: { el: 'skin-dialog', enter: () => { ensurePreview(); syncPreview(); loadCosmetics(); return openSkin(); }, leave: () => { closeSkinEdit(); preview.setActive(false); } },
   home: { el: 'page-home' },
   players: { el: 'players-dialog', enter: () => openPlayers(), leave: () => closePlayers() },
   news: { el: 'page-news' },
@@ -2463,6 +2466,113 @@ function go(p) {
 }
 for (const b of document.querySelectorAll('.rail [data-page]')) b.addEventListener('click', () => go(b.dataset.page));
 markRail();
+
+// ---------- Kosmetyki (na stronie ze skinami, pod zapisanymi skinami) ----------
+// Panel mówi, co gracz ma. Tu dostajemy tylko obrazek z obrotem postaci (36 klatek, 6 w rzędzie), nigdy model.
+const COS_FRAMES = 36;
+const COS_COLUMNS = 6;
+const COS_BACK = new Set(['cape', 'wings']); // te pokazujemy od tyłu
+const NO_COSMETICS = { categories: [], list: [] };
+let cosmetics = NO_COSMETICS;
+let cosSeq = 0;
+const cosImages = new Map(); // plik → obietnica obrazka
+const cosBoxes = new Map(); // kategoria → { section, title, tiles }: zostają, żeby odświeżenie nie przerywało zwijania
+
+function forgetCosmetics() {
+  cosmetics = NO_COSMETICS;
+  cosSeq++;
+  $('cos-msg').textContent = '';
+  renderCosmetics();
+  if (accountsState.active) loadCosmetics();
+}
+async function loadCosmetics() {
+  const seq = ++cosSeq;
+  try {
+    const r = await L.cosmetics();
+    if (seq !== cosSeq) return;
+    if (JSON.stringify(r || NO_COSMETICS) === JSON.stringify(cosmetics)) return; // nic nowego, nic nie mignie
+    cosmetics = r || NO_COSMETICS;
+    $('cos-msg').textContent = '';
+    renderCosmetics();
+  } catch { /* bez połączenia zostaje to, co widać; o błędzie mówi reszta strony */ }
+}
+/** Postać z obrazka: obraca się po najechaniu myszą albo po wejściu klawiaturą. */
+function cosmeticFigure(c, tile) {
+  const fig = el('div', { className: 'cos-fig' });
+  if (!cosImages.has(c.preview)) cosImages.set(c.preview, L.cosmeticImage(c.id, c.preview));
+  cosImages.get(c.preview).then((url) => { fig.style.backgroundImage = `url("${url}")`; }, () => cosImages.delete(c.preview));
+  let i = COS_BACK.has(c.category) ? 21 : 3;
+  const show = () => { fig.style.backgroundPosition = `${((i % COS_COLUMNS) / (COS_COLUMNS - 1)) * 100}% ${(Math.floor(i / COS_COLUMNS) / (COS_FRAMES / COS_COLUMNS - 1)) * 100}%`; };
+  let timer = null;
+  const stop = () => { clearInterval(timer); timer = null; };
+  const spin = () => { if (!timer) timer = setInterval(() => { if (!fig.isConnected) { stop(); return; } i = (i + 1) % COS_FRAMES; show(); }, 80); };
+  tile.addEventListener('mouseenter', spin);
+  tile.addEventListener('mouseleave', stop);
+  tile.addEventListener('focusin', spin);
+  tile.addEventListener('focusout', stop);
+  show();
+  return fig;
+}
+function cosmeticTile(c, en) {
+  const name = (en ? c.nameEn : c.name) || c.name;
+  const wear = el('button', { className: 'wear', title: c.owned ? (c.worn ? 'Zdejmij' : 'Załóż') : 'Nie masz tego kosmetyku' });
+  if (c.owned) { wear.setAttribute('aria-pressed', String(c.worn)); wear.onclick = () => equipCosmetic(c); } else wear.setAttribute('aria-disabled', 'true');
+  const tick = svgIcon('m6 12.5 4 4 8-9', 14);
+  tick.className = 'tick';
+  const lock = svgIcon('M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3', 14);
+  lock.className = 'cos-lock';
+  const card = el('div', { className: `saved-skin${c.worn ? ' selected' : ''}` }, wear, c.owned ? tick : lock);
+  wear.append(cosmeticFigure(c, card));
+  return el('div', { className: `cos-tile${c.owned ? '' : ' locked'}` }, card, el('span', { className: 'cos-name', textContent: name, title: name }));
+}
+/** Kategoria pojawia się dopiero wtedy, gdy coś w niej jest. Nazwy i kolejność podaje panel. */
+function renderCosmetics() {
+  const en = I18N.get() === 'en';
+  const shown = [];
+  for (const cat of cosmetics.categories) {
+    const list = cosmetics.list.filter((c) => c.category === cat.id);
+    if (!list.length) continue;
+    let b = cosBoxes.get(cat.id);
+    if (!b) {
+      const title = el('span', { className: 'cos-name' });
+      const icon = svgIcon('m5 15 7-7 7 7', 18);
+      const toggle = el('button', { className: 'saved-toggle' }, ...icon.childNodes, title);
+      const tiles = el('div', { className: 'saved-skins' });
+      const fold = el('div', { className: 'saved-fold' }, tiles);
+      setupFold(toggle, fold, `melina.cosFolded.${cat.id}`);
+      b = { section: el('section', {}, el('div', { className: 'saved-head' }, toggle), fold), title, tiles };
+      cosBoxes.set(cat.id, b);
+    }
+    b.title.textContent = en ? cat.nameEn : cat.name;
+    b.tiles.replaceChildren(...list.map((c) => cosmeticTile(c, en)));
+    shown.push(b.section);
+  }
+  $('cosmetics').replaceChildren(...shown);
+}
+async function equipCosmetic(c) {
+  $('cos-msg').textContent = '';
+  const seq = ++cosSeq;
+  const before = cosmetics;
+  // zmiana widoczna od razu; ostatnie słowo ma panel
+  cosmetics = { ...before, list: before.list.map((x) => (x.id === c.id ? { ...x, worn: !c.worn } : x.category === c.category ? { ...x, worn: false } : x)) };
+  renderCosmetics();
+  try {
+    const r = await L.equipCosmetic(c.id, !c.worn);
+    if (seq !== cosSeq) return;
+    if (JSON.stringify(r) === JSON.stringify(cosmetics)) return;
+    cosmetics = r;
+  } catch (e) {
+    if (seq !== cosSeq) return;
+    cosmetics = before;
+    $('cos-msg').textContent = cleanErr(e);
+    renderCosmetics();
+    const msg = $('cos-msg').textContent;
+    await loadCosmetics(); // np. administrator właśnie odebrał kosmetyk
+    if (!$('cos-msg').textContent) $('cos-msg').textContent = msg;
+    return;
+  }
+  renderCosmetics();
+}
 
 // ---------- Changelog: Launcher / Server ----------
 let launcherChangelog = null;

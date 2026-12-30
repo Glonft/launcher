@@ -92,6 +92,10 @@ fn hash_file<D: Digest>(p: &Path) -> std::io::Result<String> {
 pub fn sha1_file(p: &Path) -> Res<String> {
     hash_file::<sha1::Sha1>(p).map_err(es)
 }
+pub fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
 pub fn sha256_file(p: &Path) -> Res<String> {
     hash_file::<sha2::Sha256>(p).map_err(es)
 }
