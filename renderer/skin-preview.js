@@ -276,26 +276,27 @@ class CosmeticMesh {
     });
   }
 
-  /** Granice na ekranie: [x od, x do, y od, y do, zasięg dookoła osi postaci]. */
-  box() {
-    const r = [Infinity, -Infinity, Infinity, -Infinity, 0];
-    for (const m of this.meshes) {
-      m.updateWorldMatrix(true, false);
-      const p = m.geometry.attributes.position;
-      const v = m.position.clone();
-      for (let i = 0; i < p.count; i++) {
-        v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m.matrixWorld);
-        r[0] = Math.min(r[0], v.x); r[1] = Math.max(r[1], v.x); r[2] = Math.min(r[2], v.y); r[3] = Math.max(r[3], v.y); r[4] = Math.max(r[4], Math.hypot(v.x, v.z));
-      }
-    }
-    return r;
-  }
+  box() { return meshBox(this.meshes); }
 
   dispose() {
     for (const r of this.roots) r.removeFromParent();
     for (const m of this.meshes) m.geometry.dispose();
     for (const m of this.materials) { m.map.dispose(); m.dispose(); }
   }
+}
+/** Granice na ekranie: [x od, x do, y od, y do, zasięg dookoła osi postaci]. */
+function meshBox(meshes) {
+  const r = [Infinity, -Infinity, Infinity, -Infinity, 0];
+  for (const m of meshes) {
+    m.updateWorldMatrix(true, false);
+    const p = m.geometry.attributes.position;
+    const v = m.position.clone();
+    for (let i = 0; i < p.count; i++) {
+      v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m.matrixWorld);
+      r[0] = Math.min(r[0], v.x); r[1] = Math.max(r[1], v.x); r[2] = Math.min(r[2], v.y); r[3] = Math.max(r[3], v.y); r[4] = Math.max(r[4], Math.hypot(v.x, v.z));
+    }
+  }
+  return r;
 }
 const cosmeticImages = (model) => Promise.all(model.textures.map(async (b64) => {
   const img = new Image();
@@ -407,7 +408,7 @@ let thumbViewer = null;
 let thumbQueue = Promise.resolve();
 let thumbIdle = null;
 
-async function renderThumb(dataUrl, slim, cape) {
+async function renderThumb(dataUrl, slim) {
   clearTimeout(thumbIdle);
   if (!thumbViewer) {
     thumbViewer = new window.skinview3d.SkinViewer({ canvas: document.createElement('canvas'), width: 267, height: 345, renderPaused: true });
@@ -419,11 +420,9 @@ async function renderThumb(dataUrl, slim, cape) {
     thumbViewer.playerWrapper.position.y = -3.6; // od głowy do kolan
     thumbViewer.playerObject.skin.rightArm.rotation.z = -0.06;
     thumbViewer.playerObject.skin.leftArm.rotation.z = 0.06;
-    thumbViewer.playerObject.cape.rotation.x = 0.36; // odchylona, żeby jej róg wystawał zza ręki
   }
   try {
     await thumbViewer.loadSkin(dataUrl, { model: slim ? 'slim' : 'default' });
-    await thumbViewer.loadCape(cape ? cape.dataUrl : null);
     thumbViewer.render();
     return thumbViewer.canvas.toDataURL('image/png'); // od razu po narysowaniu, później WebGL czyści obraz
   } finally {
@@ -431,12 +430,12 @@ async function renderThumb(dataUrl, slim, cape) {
   }
 }
 
-/** Wstawia do `box` miniaturę skina z peleryną ({ id, dataUrl } albo null); bez WebGL rysuje go płasko, od przodu. */
-async function showSkinThumb(box, { id, dataUrl, variant }, cape) {
+/** Wstawia do `box` miniaturę skina; bez WebGL rysuje go płasko, od przodu. */
+async function showSkinThumb(box, { id, dataUrl, variant }) {
   const slim = variant === 'slim';
-  const key = `${id}:${variant}:${cape ? cape.id : ''}`;
+  const key = `${id}:${variant}`;
   if (!thumbs.has(key)) {
-    const p = thumbQueue.then(() => renderThumb(dataUrl, slim, cape));
+    const p = thumbQueue.then(() => renderThumb(dataUrl, slim));
     thumbQueue = p.catch(() => {});
     thumbs.set(key, p);
   }
@@ -482,11 +481,12 @@ async function renderCosmetic(model, category) {
     const back = COS_BACK.has(category);
     v.playerWrapper.rotation.y = back ? Math.PI - 0.5 : 0.5;
     v.playerWrapper.position.set(0, 0, 0);
-    let [x, y, size] = [0, 0, 21]; // zwykła peleryna; inny kosmetyk sam wyznacza kadr
+    let [x, y, size] = [0, 0, 21];
     await v.loadCape(capeImage(model));
-    if (!capeImage(model)) {
-      mesh = new CosmeticMesh(v.playerObject, model, await cosmeticImages(model));
-      const [x1, x2, y1, y2] = mesh.box();
+    if (!capeImage(model)) mesh = new CosmeticMesh(v.playerObject, model, await cosmeticImages(model));
+    {
+      // kosmetyk zawsze na środku kafelka; peleryna wisi z tyłu, więc po obrocie postaci byłaby z boku
+      const [x1, x2, y1, y2] = mesh ? mesh.box() : meshBox([v.playerObject.cape.cape]);
       if (x2 >= x1) [x, y, size] = [(x1 + x2) / 2, (y1 + y2) / 2, Math.max(8, (y2 - y1) * 1.25, ((x2 - x1) * 1.25 * 345) / 267)];
     }
     v.zoom = 33 / size;

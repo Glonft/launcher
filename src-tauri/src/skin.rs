@@ -190,7 +190,7 @@ pub fn command(v: &str, url: &str) -> String {
 
 // ---------- zapisane skiny (każde konto ma własną galerię: skins/saved/<konto>/) ----------
 // `dir` to zawsze folder galerii jednego konta. Jeden plik na skina: { id, variant, cape, dataUrl, texture, at }.
-// cape: id peleryny, "" = bez peleryny, null = jeszcze nie ustawiono (zakłada się bez peleryny).
+// cape: tylko w skinach zapisanych przed 0.17.2, kiedy każdy miał swoją pelerynę; po niej poznajemy jeszcze konto skina.
 
 /// Identyfikator konta jako nazwa pliku albo folderu.
 pub fn file_id(acc: &Value) -> String {
@@ -335,14 +335,13 @@ pub fn with_saved(dir: &Path, mut st: Value) -> Value {
 }
 /// Tylko to, czego potrzebuje okno.
 fn public(s: &Value) -> Value {
-    json!({ "id": s["id"], "variant": s["variant"], "cape": s["cape"], "dataUrl": s["dataUrl"] })
+    json!({ "id": s["id"], "variant": s["variant"], "dataUrl": s["dataUrl"] })
 }
-/// Zmiany z okienka edycji: { variant, cape, dataUrl? }. Nowa tekstura zastępuje starą w tym samym miejscu listy.
+/// Zmiany z okienka edycji: { variant, dataUrl? }. Nowa tekstura zastępuje starą w tym samym miejscu listy.
 fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
     let file = saved_file(dir, id)?;
     let mut s = read_json(&file).ok_or("Nie ma takiego skina.")?;
     s["variant"] = json!(variant(&text(&change["variant"])));
-    s["cape"] = change["cape"].clone();
     if let Some((_, b)) = change["dataUrl"].as_str().and_then(|u| u.split_once(',')) {
         let b = unb64(b)?;
         let new = inspect(&b)?.0;
@@ -369,29 +368,6 @@ fn edit_in(dir: &Path, id: &str, change: &Value) -> Res<Value> {
 }
 pub fn edit_saved(dir: &Path, id: &str, change: &Value) -> Res<Value> {
     edit_in(dir, id, change).map(|s| public(&s))
-}
-/// Zapisuje przy założonym skinie jego pelerynę. `changed` = właśnie zmieniona; bez tego uzupełniamy tylko skina,
-/// który nie ma jeszcze swojej – inaczej po powrocie do niego nie byłoby wiadomo, z jaką był noszony.
-pub fn with_saved_cape(dir: &Path, st: Value, changed: bool) -> Value {
-    let st = with_saved(dir, st);
-    if st["offline"] == true {
-        return st; // konto non-premium nie ma peleryn
-    }
-    let capes = arr(&st["capes"]);
-    let now = capes.iter().find(|c| c["active"] == true).map(|c| text(&c["id"])).unwrap_or_default();
-    let Some(f) = st["savedId"].as_str().and_then(|id| saved_file(dir, id).ok()) else { return st };
-    let Some(mut s) = read_json(&f) else { return st };
-    let write = match s["cape"].as_str() {
-        None => true,
-        // peleryna, której nie ma na tym koncie, zostaje zapamiętana
-        Some(old) => changed && old != now && (old.is_empty() || capes.iter().any(|c| c["id"] == old)),
-    };
-    if !write {
-        return st;
-    }
-    s["cape"] = json!(now);
-    let _ = write_atomic(&f, s.to_string().as_bytes());
-    with_saved(dir, st)
 }
 /// Plik wybrany w okienku edycji – trafi do zapisanych dopiero po „Zapisz skina”.
 pub fn read_texture(b: &[u8]) -> Res<Value> {
@@ -450,28 +426,12 @@ mod tests {
         let again = with_saved(&dir, state(&png([2, 2, 2, 255], [0; 4]), "https://t/1"));
         assert_eq!((&again["savedId"], arr(&again["saved"]).len()), (&s["savedId"], 2));
 
-        // edycja: peleryna i model, a potem nowa tekstura w tym samym miejscu listy
+        // edycja: model, a potem nowa tekstura w tym samym miejscu listy
         let worn = text(&s["savedId"]);
-        let e = edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": "c1" })).unwrap();
-        assert_eq!((&e["id"], &e["variant"], &e["cape"]), (&s["savedId"], &json!("slim"), &json!("c1")));
-        let with_cape = |active: &str, changed| {
-            let mut st = state(&png([1, 1, 1, 255], [0; 4]), "https://t/1");
-            st["capes"] = json!([{ "id": "c1", "active": active == "c1" }, { "id": "c2", "active": active == "c2" }]);
-            let st = with_saved_cape(&dir, st, changed);
-            let cape = |id: &str| arr(&st["saved"]).iter().find(|x| x["id"] == id).unwrap()["cape"].clone();
-            (cape(&worn), cape(&text(&a["id"])))
-        };
-        // zmiana peleryny dotyczy tylko założonego skina, a samo sprawdzanie stanu jej nie nadpisuje
-        assert_eq!(with_cape("c2", false), (json!("c1"), Value::Null));
-        assert_eq!(with_cape("c2", true), (json!("c2"), Value::Null));
-        assert_eq!(with_cape("", true), (json!(""), Value::Null));
-        // skin bez swojej peleryny dostaje tę, z którą jest noszony; peleryna z innego konta zostaje
-        edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": null })).unwrap();
-        assert_eq!(with_cape("c1", false), (json!("c1"), Value::Null));
-        edit_in(&dir, &worn, &json!({ "variant": "slim", "cape": "obca" })).unwrap();
-        assert_eq!(with_cape("", true), (json!("obca"), Value::Null));
+        let e = edit_in(&dir, &worn, &json!({ "variant": "slim" })).unwrap();
+        assert_eq!((&e["id"], &e["variant"]), (&s["savedId"], &json!("slim")));
         let new = data_url("image/png", &png([7, 7, 7, 255], [0; 4]));
-        let e = edit_in(&dir, &worn, &json!({ "variant": "classic", "cape": null, "dataUrl": new })).unwrap();
+        let e = edit_in(&dir, &worn, &json!({ "variant": "classic", "dataUrl": new })).unwrap();
         assert!(e["id"] != *worn && e["texture"].is_null() && e["at"] == list_in(&dir).iter().find(|x| x["id"] == e["id"]).unwrap()["at"]);
         assert_eq!(list_in(&dir).len(), 2);
         assert!(edit_in(&dir, &worn, &json!({})).is_err());
@@ -481,7 +441,7 @@ mod tests {
         let swapped: Vec<String> = ids().into_iter().rev().collect();
         set_order_in(&dir, &swapped).unwrap();
         assert_eq!(ids(), swapped);
-        let e = edit_in(&dir, &swapped[0], &json!({ "variant": "slim", "cape": "", "dataUrl": data_url("image/png", &png([8, 8, 8, 255], [0; 4])) })).unwrap();
+        let e = edit_in(&dir, &swapped[0], &json!({ "variant": "slim", "dataUrl": data_url("image/png", &png([8, 8, 8, 255], [0; 4])) })).unwrap();
         assert_eq!(ids(), [text(&e["id"]), swapped[1].clone()]);
         let new = add_in(&dir, &png([3, 3, 3, 255], [0; 4])).unwrap();
         assert_eq!(ids()[0], text(&new["id"]));

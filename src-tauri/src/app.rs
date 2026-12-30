@@ -809,7 +809,7 @@ impl App {
             "skin:get" => {
                 let acc = self.active()?;
                 let st = self.skin_state(&acc, truthy(&arg(a, 0)["cached"])).await?;
-                skin::with_saved_cape(&self.gallery(&acc), st, false)
+                skin::with_saved(&self.gallery(&acc), st)
             }
             "skin:pick" | "skin:pickTexture" => {
                 let acc = self.active()?;
@@ -848,7 +848,7 @@ impl App {
                 self.premium(&acc, |t| async move { skin::set_cape(&t, id).await }).await?;
                 self.ui.log(if id.is_some() { "Założono pelerynę." } else { "Schowano pelerynę." });
                 let st = self.skin_changed(&acc, known.map(|k| skin::with_cape(k, id))).await?;
-                skin::with_saved_cape(&self.gallery(&acc), st, true)
+                skin::with_saved(&self.gallery(&acc), st)
             }
             "skin:reset" => {
                 let acc = self.active()?;

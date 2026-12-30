@@ -150,7 +150,7 @@
     'Zapisano skina': 'Skin saved', 'Zapisano pelerynę': 'Cape saved', 'Zapisano skina i pelerynę': 'Skin and cape saved',
     'Przeciągnij, aby obrócić': 'Drag to rotate',
     'Anuluj': 'Cancel', 'Tak': 'Yes', 'Przywróć': 'Restore', 'Usunąć motyw': 'Delete theme', 'Podgląd 2D (3D niedostępne)': '2D preview (3D unavailable)',
-    'Bez peleryny': 'No cape', 'To konto nie ma żadnej oficjalnej peleryny.': 'This account has no official capes.', 'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
+    'Sprawdzam, czy coś się zmieniło…': 'Checking for changes…',
     'Zapisywanie skina…': 'Saving skin…',
     'Mojang ogranicza częste zmiany. Zapiszę to za chwilę': 'Mojang limits frequent changes. This will be saved shortly', 'Za dużo zmian naraz. Odczekaj chwilę i spróbuj ponownie.': 'Too many changes at once. Wait a moment and try again.',
     '✔ Skin gotowy, komenda jest już w schowku. W grze na serwerze:': '✔ Skin ready, the command is in your clipboard. In game on the server:',
