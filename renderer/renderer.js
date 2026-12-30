@@ -1392,7 +1392,7 @@ function applySkinData(data) {
 }
 function ensurePreview() {
   if (preview) return;
-  preview = new SkinPreview($('skin-viewer'));
+  preview = new SkinPreview($('skin-viewer'), 520, 580); // miejsce na skrzydła i wysokie czapki
   if (!preview.is3d) $('viewer-hint').textContent = 'Podgląd 2D (3D niedostępne)';
 }
 /** Podgląd 3D działa tylko na otwartej stronie skina i w widocznym oknie. */
@@ -2547,15 +2547,12 @@ function wearMojangCape(id, on) {
   pickedCape = on ? id : null;
   const mine = wornCape();
   if (mine) equipCosmetic(mine); else renderCosmetics();
-  if (preview) preview.turn(on); // po equipCosmetic, które przy zdejmowaniu obraca przodem
   scheduleSkinSave();
 }
 /** Przymierza kosmetyk tylko na podglądzie; drugie kliknięcie go zdejmuje. Panel nic o tym nie wie. */
 function tryCosmetic(c) {
   $('cos-msg').textContent = '';
-  const on = cosTry.get(c.category) !== c.id;
-  if (on) cosTry.set(c.category, c.id); else cosTry.delete(c.category);
-  if (preview) preview.turn(on && COS_BACK.has(c.category));
+  if (cosTry.get(c.category) === c.id) cosTry.delete(c.category); else cosTry.set(c.category, c.id);
   renderCosmetics();
 }
 /** Kategoria pojawia się dopiero wtedy, gdy coś w niej jest. Nazwy i kolejność podaje panel. */
@@ -2592,7 +2589,6 @@ async function equipCosmetic(c) {
   const seq = ++cosSeq;
   const before = cosmetics;
   cosTry.delete(c.category);
-  if (preview) preview.turn(!c.worn && COS_BACK.has(c.category)); // zdjęcie obraca przodem
   // zmiana widoczna od razu; ostatnie słowo ma panel
   cosmetics = { ...before, list: before.list.map((x) => (x.id === c.id ? { ...x, worn: !c.worn } : x.category === c.category ? { ...x, worn: false } : x)) };
   renderCosmetics();

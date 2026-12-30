@@ -284,16 +284,16 @@ class CosmeticMesh {
     for (const m of this.materials) { m.map.dispose(); m.dispose(); }
   }
 }
-/** Granice na ekranie: [x od, x do, y od, y do, zasięg dookoła osi postaci]. */
+/** Granice na ekranie: [x od, x do, y od, y do]. */
 function meshBox(meshes) {
-  const r = [Infinity, -Infinity, Infinity, -Infinity, 0];
+  const r = [Infinity, -Infinity, Infinity, -Infinity];
   for (const m of meshes) {
     m.updateWorldMatrix(true, false);
     const p = m.geometry.attributes.position;
     const v = m.position.clone();
     for (let i = 0; i < p.count; i++) {
       v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m.matrixWorld);
-      r[0] = Math.min(r[0], v.x); r[1] = Math.max(r[1], v.x); r[2] = Math.min(r[2], v.y); r[3] = Math.max(r[3], v.y); r[4] = Math.max(r[4], Math.hypot(v.x, v.z));
+      r[0] = Math.min(r[0], v.x); r[1] = Math.max(r[1], v.x); r[2] = Math.min(r[2], v.y); r[3] = Math.max(r[3], v.y);
     }
   }
   return r;
@@ -306,7 +306,7 @@ const cosmeticImages = (model) => Promise.all(model.textures.map(async (b64) => 
 }));
 
 class SkinPreview {
-  constructor(container) {
+  constructor(container, width = 280, height = 330) {
     this.box = container;
     this.is3d = false;
     this.lib = window.skinview3d;
@@ -315,7 +315,7 @@ class SkinPreview {
       try {
         const canvas = document.createElement('canvas');
         container.append(canvas);
-        this.viewer = new lib.SkinViewer({ canvas, width: 280, height: 330 });
+        this.viewer = new lib.SkinViewer({ canvas, width, height });
         this.viewer.autoRotate = false; // postać stoi w miejscu – obraca się tylko myszką
         this.viewer.autoRotateSpeed = 0.6;
         if (this.viewer.controls) {
@@ -324,14 +324,15 @@ class SkinPreview {
           this.viewer.controls.minPolarAngle = Math.PI / 2; // obracanie tylko w lewo i w prawo
           this.viewer.controls.maxPolarAngle = Math.PI / 2;
         }
-        if ('zoom' in this.viewer) this.viewer.zoom = 0.85;
         // trochę ładniejsze światło
         if (this.viewer.globalLight) this.viewer.globalLight.intensity = 3;
         if (this.viewer.cameraLight) this.viewer.cameraLight.intensity = 0.6;
-        if ('fov' in this.viewer) this.viewer.fov = 45;
+        // większe płótno dokłada tylko miejsca dookoła: postać ma zawsze ten sam rozmiar, co na płótnie 280×330
+        this.viewer.fov = (Math.atan(Math.tan(Math.PI / 8) * height / 330) * 360) / Math.PI;
+        this.viewer.zoom = (0.85 * 330) / height;
         this.viewer.playerWrapper.rotation.y = 0.42; // postać stoi lekko obrócona w prawo
         this.viewer.animation = new IdleWithGestures();
-        this.viewer.animation.onFrame = (_, dt) => this.frame(dt);
+        this.viewer.animation.onFrame = (_, dt) => { for (const c of this.cosmetics) c.update(dt); };
         this.cosmetics = [];
         this.is3d = true;
         this.viewer.render(); // pierwsza klatka od razu (przygotowanie karty graficznej), potem czekamy na wejście na stronę
@@ -354,24 +355,6 @@ class SkinPreview {
     if (this.is3d) this.viewer.renderPaused = !on;
   }
 
-  /** Co klatkę: ruch kosmetyków i obracanie postaci do wybranej strony. */
-  frame(dt) {
-    for (const c of this.cosmetics) c.update(dt);
-    if (this.goal === undefined) return;
-    const r = this.viewer.playerWrapper.rotation;
-    const left = this.goal - r.y;
-    if (Math.abs(left) < 0.01 || document.body.classList.contains('no-anim')) { r.y = this.goal; this.goal = undefined; } else r.y += left * Math.min(1, dt * 7);
-  }
-
-  /** Obraca postać tyłem (peleryna, skrzydła) albo przodem do patrzącego, także gdy ktoś wcześniej obrócił ją myszką. */
-  turn(back) {
-    if (!this.is3d) return;
-    const cam = this.viewer.camera.position;
-    const r = this.viewer.playerWrapper.rotation;
-    const to = Math.atan2(cam.x, cam.z) + (back ? Math.PI - 0.5 : 0.42);
-    this.goal = r.y + Math.atan2(Math.sin(to - r.y), Math.cos(to - r.y)); // krótszą drogą
-  }
-
   /** models = kosmetyki z panelu; peleryna z launchera zastępuje tę z konta Microsoft, tak jak w grze. */
   async show(skinDataUrl, slim, capeDataUrl, models = []) {
     if (!this.is3d) return drawSkin2D(this.canvas, skinDataUrl, slim);
@@ -389,10 +372,6 @@ class SkinPreview {
       if (!same) {
         for (const c of this.cosmetics) c.dispose();
         this.cosmetics = meshes.map((m, i) => new CosmeticMesh(this.viewer.playerObject, m, images[i]));
-        // duże skrzydła mają się zmieścić także w trakcie obracania
-        const boxes = this.cosmetics.map((c) => c.box());
-        const [top, reach] = [Math.max(0, ...boxes.map((b) => b[3])), Math.max(0, ...boxes.map((b) => b[4]))];
-        this.viewer.zoom = Math.min(0.85, 16.5 / (top * 1.15 || 1), (16.5 * 280) / 330 / (reach || 1));
       }
       await this.viewer.loadCape(capeDataUrl || null);
     } catch (e) {

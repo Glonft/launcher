@@ -287,17 +287,18 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .skin-panel { display: flex; flex-direction: column; padding-top: 22px; padding-bottom: 22px; scrollbar-width: none; }
 .skin-panel::-webkit-scrollbar { display: none; }
 .skin-layout { display: flex; gap: 22px; flex: 1 0 auto; }
-.viewer-col { flex: none; align-self: flex-start; position: sticky; top: 0; min-height: calc(100vh - 116px); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.viewer-col { flex: none; width: clamp(280px, 28vw, 360px); align-self: flex-start; position: sticky; top: 0; min-height: calc(100vh - 116px); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 /* nick jak w grze: pikselowa czcionka (Monocraft, licencja OFL) w prostej ramce */
 @font-face { font-family: Monocraft; src: url("fonts/monocraft.woff2") format("woff2"); }
-.skin-nick { max-width: 260px; padding: 9px 12px; border-radius: 0; background: rgba(255, 255, 255, .05); color: #a3a9bb; font: 400 18px/22px Monocraft, ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-nick { position: relative; z-index: 1; pointer-events: none; max-width: 260px; padding: 9px 12px; border-radius: 0; background: rgba(255, 255, 255, .05); color: #a3a9bb; font: 400 18px/22px Monocraft, ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .skin-nick:empty { visibility: hidden; }
 /* podgląd zmniejsza się w niskim oknie, żeby strona mieściła się bez przewijania */
 .skin-viewer { width: 280px; height: clamp(200px, 100vh - 205px, 330px); display: flex; align-items: center; justify-content: center; cursor: grab; }
 .skin-viewer canvas { width: auto !important; height: 100% !important; }
+#skin-viewer canvas:not(.preview-2d) { flex: none; height: calc(100% * 580 / 330) !important; }
 .skin-viewer canvas.preview-2d { max-height: 240px; image-rendering: pixelated; cursor: default; }
 .viewer-hint { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--muted-2); }
-.skin-controls { flex: 1; min-width: 0; }
+.skin-controls { flex: 1; min-width: 0; position: relative; z-index: 1; } /* nad płótnem podglądu, które wystaje na boki */
 /* zapisane skiny */
 .saved-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .saved-toggle { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 0; background: transparent; color: var(--muted-2); font-size: 16px; font-weight: 700; }
