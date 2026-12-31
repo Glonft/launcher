@@ -1392,7 +1392,7 @@ function applySkinData(data) {
 }
 function ensurePreview() {
   if (preview) return;
-  preview = new SkinPreview($('skin-viewer'), 520, 580); // miejsce na skrzydła i wysokie czapki
+  preview = new SkinPreview($('skin-viewer'), 520, 580, showCosmeticTile); // miejsce na skrzydła i wysokie czapki
   if (!preview.is3d) $('viewer-hint').textContent = 'Podgląd 2D (3D niedostępne)';
 }
 /** Podgląd 3D działa tylko na otwartej stronie skina i w widocznym oknie. */
@@ -2519,7 +2519,9 @@ function cosmeticTile(c, en) {
     // sklepu jeszcze nie ma, przycisk tylko o tym mówi
     card.append(el('button', { className: 'accent-btn cos-buy', textContent: 'Kup', onclick: () => toast('Sklep jeszcze nie działa', 'info') }));
   } else if (c.sale === false) card.append(el('span', { className: 'cos-event', textContent: 'Z eventu' }));
-  return el('div', { className: 'cos-tile' }, card, el('span', { className: 'cos-name', textContent: name, title: name }));
+  const tile = el('div', { className: 'cos-tile' }, card, el('span', { className: 'cos-name', textContent: name, title: name }));
+  tile.dataset.id = c.id;
+  return tile;
 }
 const wornCape = () => cosmetics.list.find((c) => c.category === 'cape' && c.worn);
 /** Oryginalna peleryna z konta Minecraft. Zaznaczona jest tylko wtedy, gdy nie zasłania jej peleryna z launchera. */
@@ -2538,7 +2540,9 @@ function mojangCapeTile(m) {
   const got = svgIcon('m6 12.5 4 4 8-9', 16);
   got.className = 'cos-got';
   got.title = 'Zdobyty';
-  return el('div', { className: 'cos-tile' }, el('div', { className: `saved-skin${on ? ' selected' : ''}` }, wear, got), el('span', { className: 'cos-name', textContent: m.name, title: m.name }));
+  const tile = el('div', { className: 'cos-tile' }, el('div', { className: `saved-skin${on ? ' selected' : ''}` }, wear, got), el('span', { className: 'cos-name', textContent: m.name, title: m.name }));
+  tile.dataset.id = `mojang:${m.id}`;
+  return tile;
 }
 /** Zakłada albo zdejmuje pelerynę z konta Minecraft. Peleryna z launchera wtedy schodzi, bo naraz widać tylko jedną. */
 function wearMojangCape(id, on) {
@@ -2554,6 +2558,23 @@ function tryCosmetic(c) {
   $('cos-msg').textContent = '';
   if (cosTry.get(c.category) === c.id) cosTry.delete(c.category); else cosTry.set(c.category, c.id);
   renderCosmetics();
+}
+/** Kliknięto kosmetyk na postaci: przewija listę do jego kafelka. model = null to peleryna z konta Minecraft. */
+function showCosmeticTile(model) {
+  const c = model && cosmetics.list.find((x) => cosModels.get(x.look) === model);
+  const b = cosBoxes.get(c ? c.category : 'cape');
+  const id = c ? c.id : `mojang:${effectiveCapeId()}`;
+  if (!b || (model && !c)) return;
+  const folded = b.toggle.getAttribute('aria-expanded') === 'false';
+  if (folded) b.toggle.click();
+  // zwinięta kategoria najpierw się rozwija, dopiero wtedy wiadomo, gdzie jest kafelek
+  setTimeout(() => {
+    const tile = [...b.tiles.children].find((t) => t.dataset.id === id);
+    if (!tile) return;
+    tile.scrollIntoView({ behavior: document.body.classList.contains('no-anim') ? 'auto' : 'smooth', block: 'center' });
+    tile.classList.add('found');
+    setTimeout(() => tile.classList.remove('found'), 1500);
+  }, folded ? 320 : 0);
 }
 /** Kategoria pojawia się dopiero wtedy, gdy coś w niej jest. Nazwy i kolejność podaje panel. */
 function renderCosmetics() {
@@ -2574,7 +2595,7 @@ function renderCosmetics() {
       const tiles = el('div', { className: 'saved-skins' });
       const fold = el('div', { className: 'saved-fold' }, tiles);
       setupFold(toggle, fold, `melina.cosFolded.${cat.id}`);
-      b = { section: el('section', {}, el('div', { className: 'saved-head' }, toggle), fold), title, tiles };
+      b = { section: el('section', {}, el('div', { className: 'saved-head' }, toggle), fold), toggle, title, tiles };
       cosBoxes.set(cat.id, b);
     }
     b.title.textContent = en ? cat.nameEn : cat.name;
