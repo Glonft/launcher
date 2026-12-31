@@ -681,8 +681,10 @@ impl App {
         }
         Ok((text(&m["minecraft"]), l))
     }
-    fn not_running(&self) -> Res<()> {
-        if self.running.load(SeqCst) { Err("Zamknij grę, zanim zmienisz mody.".into()) } else { Ok(()) }
+    /// Mody gracza można zmieniać także przy włączonej grze: gra używa kopii w mods/, a nowe pliki trafią tam przy
+    /// następnym starcie. Blokada jest tylko na czas uruchamiania, gdy launcher właśnie robi te kopie.
+    fn not_preparing(&self) -> Res<()> {
+        if self.running.load(SeqCst) && self.game_started.load(SeqCst) == 0 { Err("Poczekaj, aż gra się uruchomi.".into()) } else { Ok(()) }
     }
     fn installed_mods(&self) -> Value {
         let (dir, m) = (self.game_dir(), self.manifest());
@@ -914,7 +916,7 @@ impl App {
                 json!(!m.is_null() && !self.mods().has_iris(&blocking(move || pm::pack_mod_ids(&d, &m)).await?))
             }
             "mymods:addModrinth" => {
-                self.not_running()?;
+                self.not_preparing()?;
                 let (mc, l) = self.mods_target()?;
                 let k = pm::kind_of(&s(1));
                 let mut p = self.mods();
@@ -923,7 +925,7 @@ impl App {
                 json!(p.add_modrinth(if k == "mod" && id == "iris" { pm::IRIS } else { &id }, &mc, &l, k).await?)
             }
             "mymods:addFile" => {
-                self.not_running()?;
+                self.not_preparing()?;
                 let l = self.mods_target()?.1;
                 let files = match arg(a, 0).as_str() {
                     Some(p) => vec![PathBuf::from(p)],
@@ -937,7 +939,7 @@ impl App {
             }
             "mymods:toggle" => to_json(self.mods().set_enabled(&s(0), truthy(arg(a, 1)))?)?,
             "mymods:remove" => {
-                self.not_running()?;
+                self.not_preparing()?;
                 to_json(self.mods().remove(&s(0))?)?
             }
             "mymods:updates" => {
@@ -945,7 +947,7 @@ impl App {
                 json!(self.mods().updates(&mc, &l).await?)
             }
             "mymods:update" => {
-                self.not_running()?;
+                self.not_preparing()?;
                 to_json(self.mods().apply_update(arg(a, 0)).await?)?
             }
 

@@ -415,6 +415,7 @@ body.no-anim .cos-tile .wear { transition: none; }
 .mymods-list { margin-bottom: 22px; }
 .mm-empty { margin: 2px 0 6px; }
 .mm-showall { align-self: flex-start; margin: 2px 0 0 4px; }
+.mm-running { flex: none; margin: 8px 0 0; }
 .mm-msg { flex: none; min-height: 18px; margin: 8px 0 0; }
 
 .mm-item { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 14px; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--inner); }

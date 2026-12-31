@@ -1578,6 +1578,7 @@ L.on('state', (s) => {
   appState = s;
   updatePlayButton();
   $('page-home').classList.toggle('busy', s !== 'idle');
+  $('mymods-running').classList.toggle('hidden', s !== 'running');
   clearTimeout(gameOpenTimer);
   gameOpenTimer = s === 'running' ? setTimeout(gameOpened, 60 * 1000) : null;
   if (s === 'idle') { $('progress-label').textContent = 'Gotowy'; $('bar-fill').style.width = '0'; refreshStatus(); }

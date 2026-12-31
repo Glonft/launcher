@@ -514,7 +514,18 @@ mod tests {
         assert!(g.join("mods/gracz-moj_mod.jar").exists() && g.join("shaderpacks/gracz-s.zip").exists());
         assert!(!g.join("mods/gracz-stary.jar").exists() && g.join("mods/z-paczki.jar").exists());
         assert_eq!(pm.install(&["mapa".to_string()].into(), false, &ui).unwrap(), 0);
-        let id = text(&pm.list()[0]["id"]);
+        // zmiana przy włączonej grze: pliki, których gra używa, zostają nietknięte aż do następnego startu
+        pm.install(&HashSet::new(), false, &ui).unwrap();
+        std::fs::write(g.join("nowy.jar"), jar("nowy")).unwrap();
+        pm.add_file(&g.join("nowy.jar"), "neoforge").unwrap();
+        let old = text(&pm.list().iter().find(|m| m["modId"] == "mapa").unwrap()["id"]);
+        pm.remove(&old).unwrap();
+        assert!(g.join("mods/gracz-moj_mod.jar").exists() && !g.join("mods/gracz-nowy.jar").exists());
+        pm.install(&HashSet::new(), false, &ui).unwrap();
+        assert!(!g.join("mods/gracz-moj_mod.jar").exists() && g.join("mods/gracz-nowy.jar").exists());
+        pm.remove(&text(&pm.list().iter().find(|m| m["modId"] == "nowy").unwrap()["id"])).unwrap();
+        pm.add_file(&g.join("moj mod.jar"), "neoforge").unwrap();
+        let id = text(&pm.list().iter().find(|m| m["modId"] == "mapa").unwrap()["id"]);
         pm.set_enabled(&id, false).unwrap();
         pm.remove(&id).unwrap();
         assert_eq!(pm.list().len(), 1);

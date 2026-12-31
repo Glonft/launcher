@@ -274,6 +274,7 @@
     'To mod dla {}, a serwer używa {}.': 'This mod is for {}, but the server uses {}.', 'To nie jest poprawny plik .zip.': 'This is not a valid .zip file.', 'To nie jest plik .jar (zip).': 'This is not a .jar (zip) file.', 'Ten .zip nie wygląda ani na shader, ani na paczkę tekstur.': 'This .zip looks like neither a shader nor a resource pack.',
     'To jest już na liście.': 'This is already on the list.', 'Nie ma takiej pozycji.': 'There is no such item.', 'Niedozwolony adres aktualizacji.': 'Update address not allowed.', 'Najpierw uruchom launcher z internetem, żeby pobrać informacje o paczce.': 'Start the launcher with an internet connection first to download the pack information.',
     'Serwer działa bez modów (vanilla). Własnych modów nie da się dodać.': 'The server runs without mods (vanilla). You cannot add your own mods.', 'Zamknij grę, zanim zmienisz mody.': 'Close the game before changing mods.',
+    'Poczekaj, aż gra się uruchomi.': 'Wait until the game has started.', 'Gra jest włączona. Zmiany zadziałają po jej ponownym uruchomieniu.': 'The game is running. Changes will take effect after you restart it.',
     'Moje mody: „{}” jest zablokowany przez administrację, pomijam.': 'My mods: “{}” is blocked by the admins, skipping.', 'Moje mody: „{}” jest już w paczce serwera, używam wersji z paczki.': 'My mods: “{}” is already in the server pack, using the pack version.',
     'Uruchamiam bez Twoich modów.': 'Launching without your mods.', 'Moje mody: {} włączonych.': 'My mods: {} enabled.',
     // aktualizacje launchera (Rust)
