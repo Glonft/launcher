@@ -322,13 +322,35 @@ class CosmeticPicker {
     // klasy three.js bierzemy z obiektów biblioteki, tak jak w CosmeticMesh
     this.Material = fxaaPass.material.constructor;
     this.mask = new composer.renderTarget1.constructor(1, 1, { minFilter: 1003, magFilter: 1003 });
+    // mały spis kratek 8×8 pikseli maski, w których jest wskazany kosmetyk: poza nimi obwódka nie musi niczego szukać
+    this.blocks = new composer.renderTarget1.constructor(1, 1, { minFilter: 1003, magFilter: 1003, depthBuffer: false });
+    this.blocksPass = new fxaaPass.constructor({
+      uniforms: { mask: { value: null }, id: { value: 0 }, size: { value: fxaaPass.material.uniforms.resolution.value.clone() } },
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D mask; uniform float id; uniform vec2 size;
+        void main() {
+          vec2 corner = floor(gl_FragCoord.xy) * 8.0 + 0.5;
+          float any = 0.0;
+          for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            vec2 p = min(corner + vec2(float(x), float(y)), size - 0.5);
+            any += abs(texture2D(mask, p / size).r * 255.0 - id) < 0.5 ? 1.0 : 0.0;
+          }
+          gl_FragColor = vec4(any > 0.5 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+        }`,
+    });
+    this.blocksPass.uniforms.mask.value = this.mask.texture;
+    // kratki sprawdzamy w 9 punktach co grubość obwódki; jest nie większa niż kratka, więc żadnej nie pominiemy
     this.outline = new fxaaPass.constructor({
-      uniforms: { tDiffuse: { value: null }, mask: { value: null }, id: { value: 0 }, step: { value: fxaaPass.material.uniforms.resolution.value.clone() } },
+      uniforms: { tDiffuse: { value: null }, mask: { value: null }, blocks: { value: null }, grid: { value: fxaaPass.material.uniforms.resolution.value.clone() }, id: { value: 0 }, step: { value: fxaaPass.material.uniforms.resolution.value.clone() } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D mask; uniform float id; uniform vec2 step; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D mask; uniform sampler2D blocks; uniform vec2 grid; uniform float id; uniform vec2 step; varying vec2 vUv;
         float hit(vec2 p) { return abs(texture2D(mask, p).r * 255.0 - id) < 0.5 ? 1.0 : 0.0; }
+        float block(vec2 p) { return texture2D(blocks, clamp(p, 0.0, 1.0) * grid).r; }
         void main() {
           gl_FragColor = texture2D(tDiffuse, vUv);
+          float close = 0.0;
+          for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) close += block(vUv + vec2(float(x), float(y)) * step);
+          if (close < 0.5) return;
           if (hit(vUv) > 0.5) return;
           float near = 0.0;
           for (int i = 0; i < 16; i++) {
@@ -340,6 +362,7 @@ class CosmeticPicker {
         }`,
     });
     this.outline.uniforms.mask.value = this.mask.texture;
+    this.outline.uniforms.blocks.value = this.blocks.texture;
     this.outline.enabled = false;
     composer.insertPass(this.outline, 1); // przed wygładzaniem krawędzi
     const render = viewer.render.bind(viewer);
@@ -357,11 +380,33 @@ class CosmeticPicker {
     });
   }
 
+  /** Rysuje maskę i obwódkę raz na zapas (niczego nie zaznacza), żeby karta nie przygotowywała ich dopiero pod kursorem. */
+  prepare() {
+    if (this.broken) return;
+    try {
+      this.drawMask(this.parts());
+      this.showOutline(255);
+      this.viewer.composer.render();
+    } catch (e) {
+      console.warn('Błąd podglądu 3D:', e);
+      this.broken = true;
+    }
+    this.outline.enabled = false;
+  }
+
+  /** Włącza obwódkę wokół rzeczy o tym numerze na masce. */
+  showOutline(id) {
+    const { renderer } = this.viewer;
+    this.blocksPass.uniforms.id.value = this.outline.uniforms.id.value = id;
+    this.blocksPass.render(renderer, this.blocks, this.mask);
+    renderer.setRenderTarget(null);
+    this.outline.enabled = true;
+  }
+
   /** Co klatkę: co jest pod kursorem (także gdy kursor stoi, a rusza się postać). */
   hover() {
     const hit = this.at && this.find(this.at);
-    this.outline.enabled = !!hit;
-    if (hit) this.outline.uniforms.id.value = hit.id;
+    if (hit) this.showOutline(hit.id); else this.outline.enabled = false;
     this.container.classList.toggle('on-cosmetic', !!hit);
   }
 
@@ -385,8 +430,14 @@ class CosmeticPicker {
     const { renderer, scene, camera, width, height } = this.viewer;
     const ratio = renderer.getPixelRatio();
     const [w, h] = [Math.floor(width * ratio), Math.floor(height * ratio)];
-    if (this.mask.width !== w || this.mask.height !== h) this.mask.setSize(w, h);
-    this.outline.uniforms.step.value.set((2.5 * ratio) / w, (2.5 * ratio) / h); // grubość obwódki
+    if (this.mask.width !== w || this.mask.height !== h) {
+      this.mask.setSize(w, h);
+      this.blocks.setSize(Math.ceil(w / 8), Math.ceil(h / 8));
+      this.blocksPass.uniforms.size.value.set(w, h);
+      this.outline.uniforms.grid.value.set(w / 8 / this.blocks.width, h / 8 / this.blocks.height);
+    }
+    const thick = Math.min(2.5 * ratio, 8); // grubość obwódki, najwyżej jedna kratka
+    this.outline.uniforms.step.value.set(thick / w, thick / h);
     const ids = new Map(parts.flatMap((p, i) => p.materials.map((m) => [m, i + 1])));
     const back = [];
     scene.traverse((o) => {
@@ -447,11 +498,12 @@ class SkinPreview {
         this.is3d = true;
         if (onPick) {
           const { cape } = this.viewer.playerObject;
-          new CosmeticPicker(this.viewer, container, () => [
+          this.picker = new CosmeticPicker(this.viewer, container, () => [
             ...this.cosmetics.map((c) => ({ materials: c.materials, target: c.model })),
             ...(cape.visible && cape.map ? [{ materials: [cape.material], target: this.capeModel }] : []),
           ], onPick);
         }
+        if (this.picker) this.picker.prepare();
         this.viewer.render(); // pierwsza klatka od razu (przygotowanie karty graficznej), potem czekamy na wejście na stronę
         this.setActive(false);
         return;
@@ -492,6 +544,7 @@ class SkinPreview {
       }
       await this.viewer.loadCape(capeDataUrl || null);
       this.capeModel = cape || null;
+      if (this.picker && !same) this.picker.prepare(); // nowy kosmetyk na masce
     } catch (e) {
       console.warn('Błąd podglądu 3D:', e);
     }
